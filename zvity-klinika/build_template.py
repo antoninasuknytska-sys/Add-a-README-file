@@ -34,6 +34,7 @@ H1 = '0.0;-0.0;"-"'
 MON = 'mm.yyyy'
 DATE = 'dd.mm.yyyy'
 N = 3001
+NV = 6001   # «Візити»: ~12 місяців по ~450 рядків
 
 wb = Workbook()
 
@@ -327,7 +328,8 @@ FIELDS = {
           ("credit", "один із", "uznania; uznanie; wplywy; kwota uznania; credit; ma"),
           ("counterparty", "ні", "nadawca/odbiorca; nadawca / odbiorca; odbiorca/nadawca; kontrahent; dane kontrahenta; nazwa kontrahenta; odbiorca; nadawca; counterparty; beneficiary"),
           ("description", "так", "opis operacji; opis transakcji; tytul operacji; tytul; opis; szczegoly; description; title; details"),
-          ("account", "ні", "numer rachunku; rachunek; konto; account")],
+          ("account", "ні", "numer rachunku; rachunek; konto; account"),
+          ("balance", "ні", "saldo po transakcji; saldo po operacji; saldo; balance")],
  "INVOICES": [("number", "ні", "numer faktury; nr faktury; numer dokumentu; nr dokumentu; numer; invoice number"),
           ("date", "ні", "data wystawienia; data faktury; data dokumentu; data; issue date"),
           ("seller", "так", "firma; sprzedawca; nazwa sprzedawcy; dostawca; wystawca; kontrahent; nazwa kontrahenta; seller"),
@@ -493,7 +495,7 @@ for (y, m, nvis) in [(2026, 9, 215), (2026, 10, 225)]:
         visits.append([random.choice(days), p[0], "Так" if new else "Ні", p[1], doc, direc, name, price, lab, prep,
                        wchoice(pay_w) if status == "Виконано" and price > 0 else None, status, random.choice([dmin, dmax])])
 visits.sort(key=lambda x: x[0])
-for i in range(2, N + 1):
+for i in range(2, NV + 1):
     if i - 2 < len(visits):
         v = visits[i - 2]
         for j, val in enumerate([v[0], None, v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8] or None, v[9] or None, v[10], v[11], v[12]]):
@@ -505,18 +507,18 @@ for i in range(2, N + 1):
     vs.cell(row=i, column=17, value=f'=IF(M{i}="Виконано",I{i}-J{i}-K{i}-P{i},0)').number_format = ZL
     for col in (9, 10, 11): vs.cell(row=i, column=col).number_format = ZL
     for col in (2, 15, 16, 17): vs.cell(row=i, column=col).fill = CALC
-add_list(vs, f"D2:D{N}", f"{D}$V$4:$V$5"); add_list(vs, f"E2:E{N}", f"{D}$J$4:$J$19"); add_list(vs, f"F2:F{N}", DOC_N)
-add_list(vs, f"G2:G{N}", f"{D}$F$4:$F$15"); add_list(vs, f"L2:L{N}", f"{D}$H$4:$H$13"); add_list(vs, f"M2:M{N}", f"{D}$T$4:$T$6")
-cf_text(vs, f"M2:M{N}", "$M2".replace("$M2", 'IF($M2="Виконано","добре",IF($M2="Скасовано","середньо",IF($M2="Неявка","погано","")))'))
-cf_rules(vs, f"G2:G{N}", None, None, 'AND($A2<>"",$G2="")')
-cf_rules(vs, f"F2:F{N}", None, None, 'AND($A2<>"",OR($F2="",N($O2)=0))')
-cf_rules(vs, f"E2:E{N}", None, None, 'AND($A2<>"",$D2="Так",$E2="")')
+add_list(vs, f"D2:D{NV}", f"{D}$V$4:$V$5"); add_list(vs, f"E2:E{NV}", f"{D}$J$4:$J$19"); add_list(vs, f"F2:F{NV}", DOC_N)
+add_list(vs, f"G2:G{NV}", f"{D}$F$4:$F$15"); add_list(vs, f"L2:L{NV}", f"{D}$H$4:$H$13"); add_list(vs, f"M2:M{NV}", f"{D}$T$4:$T$6")
+cf_text(vs, f"M2:M{NV}", "$M2".replace("$M2", 'IF($M2="Виконано","добре",IF($M2="Скасовано","середньо",IF($M2="Неявка","погано","")))'))
+cf_rules(vs, f"G2:G{NV}", None, None, 'AND($A2<>"",$G2="")')
+cf_rules(vs, f"F2:F{NV}", None, None, 'AND($A2<>"",OR($F2="",N($O2)=0))')
+cf_rules(vs, f"E2:E{NV}", None, None, 'AND($A2<>"",$D2="Так",$E2="")')
 
 # =============== Банк ===============
 bk = wb.create_sheet("Банк")
 B = "'Банк'!"
 header(bk, 1, ["Дата", "Місяць (авто)", "Сума, zł (− списання, + надходження)", "Контрагент", "Опис / tytuł", "Авто-категорія (скрипт)",
-               "Ручна категорія (якщо треба виправити)", "Категорія (авто)", "Група (авто)", "Рахунок / файл", "Ключ імпорту"])
+               "Ручна категорія (якщо треба виправити)", "Категорія (авто)", "Група (авто)", "Рахунок / файл", "Ключ імпорту", "Saldo po operacji, zł"])
 bk.freeze_panes = "A2"; bk.row_dimensions[1].height = 45
 widths(bk, {"A": 12, "B": 10, "C": 14, "D": 30, "E": 40, "F": 30, "G": 30, "H": 30, "I": 24, "J": 16, "K": 30})
 bk.column_dimensions["K"].hidden = True
@@ -608,6 +610,21 @@ for i in range(2, N + 1):
 add_list(fv, f"G2:G{N}", CAT_N)
 cf_text(fv, f"I2:J{N}", 'IF($I2="Оплачено","добре",IF($I2="Прострочено","погано",IF($I2="","","середньо")))')
 cf_rules(fv, f"G2:G{N}", None, None, 'AND($A2<>"",$M2="⚠ без категорії")')
+
+# Należności — неоплачені візити (список заповнює скрипт після імпорту візитів)
+nal = wb.create_sheet("Należności")
+header(nal, 1, ["Data wizyty", "Pacjent", "Lekarz", "Usługa", "Wartość, zł", "Zapłacono, zł", "Do zapłaty, zł", "Dni od wizyty"])
+widths(nal, {"A": 12, "B": 26, "C": 22, "D": 46, "E": 12, "F": 12, "G": 13, "H": 10, "J": 22, "K": 14})
+nal.freeze_panes = "A2"
+nal["J1"] = "RAZEM do zapłaty:"; nal["J1"].font = font(bold=True)
+nal["K1"] = "=SUM(G2:G3000)"; nal["K1"].number_format = ZL; nal["K1"].font = font(bold=True, color=BAD_T)
+nal["J2"] = "Pacjentów:"; nal["K2"] = '=SUMPRODUCT((B2:B3000<>"")/COUNTIF(B2:B3000,B2:B3000&""))'; nal["K2"].number_format = "0"
+for i in range(2, 3001):
+    nal.cell(row=i, column=1).number_format = DATE
+    for col in (5, 6, 7): nal.cell(row=i, column=col).number_format = ZL2
+cf_rules(nal, "H2:H3000", None, 'AND(ISNUMBER($H2),$H2<=30)', 'AND(ISNUMBER($H2),$H2>30)')
+nal.print_area = "A1:K3000"; nal.page_setup.orientation = "landscape"; nal.page_setup.fitToWidth = 1; nal.page_setup.fitToHeight = 0
+nal.sheet_properties.pageSetUpPr.fitToPage = True; nal.sheet_properties.tabColor = "1F4E5A"
 
 # Wpłaty z Felgdent (довідково)
 wpf = wb.create_sheet("Wpłaty Felgdent")
@@ -749,11 +766,11 @@ header(jl, 1, ["Дата і час", "Файл", "Тип", "Додано", "Он
 widths(jl, {"A": 18, "B": 36, "C": 22, "D": 9, "E": 9, "F": 10, "G": 90})
 
 # ========================= формули для звітів =========================
-def vr(col): return f"{V}${col}$2:${col}${N}"
+def vr(col): return f"{V}${col}$2:${col}${NV}"
 VB, VD, VE, VF, VG, VI, VJ, VK, VL, VM, VN, VO, VP, VQ = [vr(c) for c in "BDEFGIJKLMNOPQ"]
 EB, ED, EC, EF = f"{E}$B$2:$B${N}", f"{E}$D$2:$D${N}", f"{E}$C$2:$C${N}", f"{E}$F$2:$F${N}"
 PB, PG = f"{P}$B$2:$B$500", f"{P}$G$2:$G$500"
-BB, BC, BH, BI = f"{B}$B$2:$B${N}", f"{B}$C$2:$C${N}", f"{B}$H$2:$H${N}", f"{B}$I$2:$I${N}"
+BB, BC, BH, BI, BL = f"{B}$B$2:$B${N}", f"{B}$C$2:$C${N}", f"{B}$H$2:$H${N}", f"{B}$I$2:$I${N}", f"{B}$L$2:$L${N}"
 OB, OC, OG = f"{O_}$B$2:$B${N}", f"{O_}$C$2:$C${N}", f"{O_}$G$2:$G${N}"
 GB, GD, GE, GF, GG = [f"{GA}${c}$2:${c}${N}" for c in "BDEFG"]
 FI, FE, FH = f"{FV}$I$2:$I${N}", f"{FV}$E$2:$E${N}", f"{FV}$H$2:$H${N}"
@@ -1089,23 +1106,56 @@ section(db, BK0 - 1, "8. ГРОШІ НА РАХУНКУ, ФАКТУРИ І ЗВ�
 header(db, BK0, ["Рух грошей по банку", "Цей місяць", "Минулий місяць"], 1, SUB)
 inc = ["Надходження: термінал", "Надходження: PayU raty", "Надходження: Mediraty", "Надходження: BLIK / перекази пацієнтів",
        "Надходження: готівка на рахунок", "Надходження: інше"]
-for i, c_ in enumerate(inc):
-    rr = BK0 + 1 + i
-    put(db, f"A{rr}", c_.replace("Надходження: ", "+ ")); put(db, f"B{rr}", f'={bank_cat(M, f""""{c_}" """.strip())}', ZL); put(db, f"C{rr}", f'={bank_cat(Pm, f""""{c_}" """.strip())}', ZL)
-rIn = BK0 + 1 + len(inc)
+CF_OUT = [("Лікарі і гігієністки", "− лікарі і гігієністки"), ("Персонал погодинно", "− персонал (зарплати)"),
+          ("Не рахувати: зарплати", "− зарплати (інші перекази)"), ("Лабораторія (технік)", "− лабораторія"),
+          ("Спецпрепарати / імпланти", "− імпланти / препарати"), ("Матеріали", "− матеріали"), ("Приміщення", "− приміщення / оренда"),
+          ("Обладнання", "− обладнання / лізинг"), ("Маркетинг", "− маркетинг"), ("Адміністрування", "− адміністрування"),
+          ("Фінансові витрати", "− комісії банку / терміналу"), ("Податки і ZUS", "− податки і ZUS"),
+          ("Власник (виплата собі)", "− виплата власнику"), ("Не рахувати: перекази", "− позики / перекази між рахунками"),
+          ("⚠ без категорії", "− без категорії ⚠")]
+rOpen = BK0 + 1
+rInc0 = rOpen + 1
+r_ = rInc0
+for c_ in inc:
+    put(db, f"A{r_}", c_.replace("Надходження: ", "+ "))
+    for col, m in (("B", M), ("C", Pm)): put(db, f"{col}{r_}", f'={bank_cat(m, chr(34)+c_+chr(34))}', ZL)
+    r_ += 1
+put(db, f"A{r_}", "+ позика власника / інші перекази")
+for col, m in (("B", M), ("C", Pm)): put(db, f"{col}{r_}", f'=SUMIFS({BC},{BB},{m},{BI},"Не рахувати: перекази",{BC},">0")', ZL)
+r_ += 1
+rIn = r_
 put(db, f"A{rIn}", "Усього надходжень", bold=True, fl=TOT)
-for col in "BC": put(db, f"{col}{rIn}", f"=SUM({col}{BK0+1}:{col}{rIn-1})", ZL, bold=True, fl=TOT)
-put(db, f"A{rIn+1}", "Усього списань", bold=True)
-put(db, f"B{rIn+1}", f'=-SUMIFS({BC},{BB},{M},{BC},"<0")', ZL, bold=True); put(db, f"C{rIn+1}", f'=-SUMIFS({BC},{BB},{Pm},{BC},"<0")', ZL, bold=True)
-put(db, f"A{rIn+2}", "САЛЬДО МІСЯЦЯ (надходження − списання)", bold=True)
-for col in "BC": put(db, f"{col}{rIn+2}", f"={col}{rIn}-{col}{rIn+1}", ZL, bold=True)
-cf_rules(db, f"A{rIn+2}:C{rIn+2}", f"$B{rIn+2}>=0", None, f"$B{rIn+2}<0")
+for col in "BC": put(db, f"{col}{rIn}", f"=SUM({col}{rInc0}:{col}{rIn-1})", ZL, bold=True, fl=TOT)
+r_ = rIn + 1
+rOut0 = r_
+for g_, lbl in CF_OUT:
+    put(db, f"A{r_}", lbl)
+    for col, m in (("B", M), ("C", Pm)): put(db, f"{col}{r_}", f'=-SUMIFS({BC},{BB},{m},{BI},"{g_}",{BC},"<0")', ZL)
+    r_ += 1
+put(db, f"A{r_}", "− інше")
+for col, m in (("B", M), ("C", Pm)): put(db, f"{col}{r_}", f'=-SUMIFS({BC},{BB},{m},{BC},"<0")-SUM({col}{rOut0}:{col}{r_-1})', ZL)
+r_ += 1
+rOut = r_
+put(db, f"A{rOut}", "Усього списань", bold=True, fl=TOT)
+for col in "BC": put(db, f"{col}{rOut}", f"=SUM({col}{rOut0}:{col}{rOut-1})", ZL, bold=True, fl=TOT)
+rNet = rOut + 1
+put(db, f"A{rNet}", "САЛЬДО МІСЯЦЯ (надходження − списання)", bold=True)
+for col in "BC": put(db, f"{col}{rNet}", f"={col}{rIn}-{col}{rOut}", ZL, bold=True)
+cf_rules(db, f"A{rNet}:C{rNet}", f"$B{rNet}>=0", None, f"$B{rNet}<0")
+rEnd = rNet + 1
+put(db, f"A{rEnd}", "Залишок на рахунку на кінець місяця", bold=True)
+for col, m in (("B", M), ("C", Pm)):
+    put(db, f"{col}{rEnd}", f'=IFERROR(LOOKUP(2,1/(({BB}={m})*({BL}<>"")),{BL}),"")', ZL, bold=True)
+put(db, f"A{rOpen}", "Залишок на рахунку на початок місяця", bold=True)
+for col in "BC": put(db, f"{col}{rOpen}", f'=IF({col}{rEnd}="","",{col}{rEnd}-{col}{rNet})', ZL, bold=True)
+db[f"A{rEnd+1}"] = "Залишок береться з колонки «Saldo» виписки. Позика власника — це не виручка, а витрати тут — це гроші, що фактично пішли з рахунку."
+db[f"A{rEnd+1}"].font = font(italic=True, size=8, color="666666")
 # звірки
 header(db, BK0, ["Звірка", "Нараховано (візити)", "Оплачено з банку", "Розбіжність", "Оцінка"], 5, SUB)
 recon = [("Лабораторія", lab_total(M), f'-{bank_cat(M, chr(34)+"Laboratorium – płatność (звірка)"+chr(34))}'),
          ("Імпланти / препарати", prep_total(M), f'-{bank_cat(M, chr(34)+"Implanty / preparaty – płatność (звірка)"+chr(34))}'),
          ("Лікарі + персонал", f"{payout_total(M)}+{staff_total(M)}", "-(" + "+".join(bank_cat(M, chr(34)+c+chr(34)) for c in ("Wypłaty lekarzy i personelu (звірка)", "Wynagrodzenie lekarza / higienistki (faktura)", "Wynagrodzenia personelu")) + ")"),
-         ("Безготівкова виручка → рахунок", noncash(M), f"B{rIn}-B{BK0+5}-B{BK0+6}")]
+         ("Безготівкова виручка → рахунок", noncash(M), f"SUM(B{rInc0}:B{rInc0+3})")]
 rcg, rcm = T("recon")
 for i, (lbl, a, b_) in enumerate(recon):
     rr = BK0 + 1 + i
@@ -1129,7 +1179,7 @@ put(db, f"E{rr}", "Борги пацієнтів (неоплачені візи�
 put(db, f"F{rr}", f'=SUMPRODUCT(({VB}={M})*({VM}={OK})*({VS}<>"")*({VI}>{VS}))', NUM, align="center")
 put(db, f"G{rr}", f'=SUMIFS({VI},{VB},{M},{VM},{OK},{VS},"<>")-SUMIFS({VS},{VB},{M},{VM},{OK})', ZL)
 cf_rules(db, f"E{rr}:G{rr}", f"$G{rr}<=0", f"$G{rr}>0", None)
-BKE = max(rIn + 2, FA0 + 4)
+BKE = max(rEnd + 1, FA0 + 4)
 
 # 9. Підказки
 HI0 = BKE + 3
@@ -1163,7 +1213,38 @@ def bar(title, col, r1, n, anchor, w):
     db.add_chart(ch_, anchor)
 bar("Прибуток клініки за годину крісла, zł", 10, DR0, len(docs), f"A{LAST+4}", 18)
 bar("Маржа за годину крісла по напрямах, zł", 10, DI0, len(dirs), f"F{LAST+4}", 17)
-db.print_area = f"A1:M{LAST+21}"
+TC0 = LAST + 24
+section(db, TC0 - 1, "10. ДЕ ГРОШІ ДЕТАЛЬНО: ТОП-15 ВИТРАТ МІСЯЦЯ")
+header(db, TC0, ["Ранг", "Стаття", "Група", "Сума", "% від виручки", "% усіх витрат"], 1, SUB)
+# допоміжна таблиця (приховані колонки T:V): усі статті витрат місяця
+items = [("Wynagrodzenia lekarzy i higienistek", payout_total(M), "Лікарі і гігієністки"),
+         ("Personel (umowy, godziny)", staff_total(M), "Персонал погодинно"),
+         ("Technik i preparaty (z wizyt)", f"{lab(M)}+{prep(M)}", "Лабораторія (технік)"),
+         ("Nieprzypisane ⚠", unalloc(M), "⚠ без категорії")]
+for c_, g_ in cats:
+    if g_ in P8 or g_ in ("Лабораторія (технік)", "Спецпрепарати / імпланти"):
+        v_ = cat_cost(M, chr(34) + c_ + chr(34))
+        if c_ == "Opłaty bankowe": v_ = f'(0-SUMIFS({BC},{BB},{M},{BH},"Opłaty bankowe"))'
+        items.append((c_, v_, g_))
+H0 = 4
+for k, (nm_, f_, g_) in enumerate(items):
+    r_ = H0 + k
+    db[f"T{r_}"] = nm_; db[f"V{r_}"] = g_
+    db[f"U{r_}"] = f"=IF(({f_})>0,({f_})+ROW()/1000000,0)"
+HU, HT, HV = f"$U${H0}:$U${H0+len(items)-1}", f"$T${H0}:$T${H0+len(items)-1}", f"$V${H0}:$V${H0+len(items)-1}"
+for c_ in "TUV": db.column_dimensions[c_].hidden = True
+TC_ROWS = 15
+for k in range(TC_ROWS):
+    r_ = TC0 + 1 + k
+    big = f"LARGE({HU},{k+1})"
+    put(db, f"A{r_}", f'=IF({big}>0.001,{k+1},"")', "0", align="center")
+    put(db, f"B{r_}", f'=IF({big}>0.001,INDEX({HT},MATCH({big},{HU},0)),"")', bold=True)
+    put(db, f"C{r_}", f'=IF({big}>0.001,INDEX({HV},MATCH({big},{HU},0)),"")')
+    put(db, f"D{r_}", f'=IF({big}>0.001,ROUND({big},2),"")', ZL)
+    put(db, f"E{r_}", f'=IF(D{r_}="","",IFERROR(D{r_}/$B${r0},0))', PCT, align="center")
+    put(db, f"F{r_}", f'=IF(D{r_}="","",IFERROR(D{r_}/$B${NP-1},0))', PCT, align="center")
+cf_rules(db, f"F{TC0+1}:F{TC0+TC_ROWS}", None, f"AND(ISNUMBER(F{TC0+1}),F{TC0+1}>=0.1)", None)
+db.print_area = f"A1:M{TC0+TC_ROWS+1}"
 db.page_setup.orientation = "portrait"; db.page_setup.paperSize = 9
 db.page_setup.fitToWidth = 1; db.page_setup.fitToHeight = 0
 db.sheet_properties.pageSetUpPr.fitToPage = True
@@ -1348,9 +1429,9 @@ for name in ("Візити", "Банк", "Фактури", "Витрати", "П
 
 # ========================= ЖОВТЕ / СІРЕ + ЗАХИСТ =========================
 UNLOCK = Protection(locked=False)
-INPUT_COLS = {"Візити": ("ACDEFGHIJKLMN", N), "Банк": ("ACDEGJ", N), "Фактури": ("ABCDEFGHN", N), "Wpłaty Felgdent": ("ACDEFG", N), "Витрати": ("ACEFGH", N), "Felgdent статуси": ("ABCD", 500), "Записи Felgdent": ("ACDEFG", 5001),
+INPUT_COLS = {"Візити": ("ACDEFGHIJKLMN", NV), "Банк": ("ACDEGJ", N), "Фактури": ("ABCDEFGHN", N), "Wpłaty Felgdent": ("ACDEFG", N), "Витрати": ("ACEFGH", N), "Felgdent статуси": ("ABCD", 500), "Записи Felgdent": ("ACDEFG", 5001),
               "Персонал": ("ACDEF", 500), "Онлайн-записи": ("ACDEFG", N), "Google Ads": ("ACDEFG", N), "Пацієнти": ("ABC", N), "Послуги": ("ABC", 500)}
-CALC_COLS = {"Візити": ("BOPQ", "RST"), "Банк": ("BHI", "FK"), "Фактури": ("IJLM", "K"), "Wpłaty Felgdent": ("B", "H"), "Витрати": ("BD", "I"), "Felgdent статуси": ("", "E"), "Записи Felgdent": ("B", "H"), "Персонал": ("BG", ""),
+CALC_COLS = {"Візити": ("BOPQ", "RST"), "Банк": ("BHI", "FKL"), "Фактури": ("IJLM", "K"), "Wpłaty Felgdent": ("B", "H"), "Витрати": ("BD", "I"), "Felgdent статуси": ("", "E"), "Записи Felgdent": ("B", "H"), "Персонал": ("BG", ""),
              "Онлайн-записи": ("B", "H"), "Google Ads": ("B", "H"), "Пацієнти": ("", "D")}
 def protect(ws):
     pr = ws.protection
@@ -1390,7 +1471,7 @@ for ws in (wb["Raport"], wb["Rok"]):
 protect(wb["Інструкція"]); protect(wb["Instrukcja"])
 
 # порядок аркушів
-order = ["Raport", "Rok", "Instrukcja", "Інструкція", "Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads",
+order = ["Raport", "Należności", "Rok", "Instrukcja", "Інструкція", "Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads",
          "Пацієнти", "Felgdent статуси", "Записи Felgdent", "Wpłaty Felgdent", "Послуги", "Довідники", "Правила банку", "Імпорт-налаштування", "Налаштування", "Журнал імпорту"]
 wb._sheets = [wb[n] for n in order]
 for ws in wb.worksheets:

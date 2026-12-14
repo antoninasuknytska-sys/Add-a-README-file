@@ -356,7 +356,8 @@ function mapRecords(type, rows, header, opts) {
       var cp = str(g(row, 'counterparty')), ds = str(g(row, 'description'));
       // деякі банки (напр. PKO) кладуть контрагента й tytuł у колонки без назви
       (header.extra || []).forEach(function (ix) { if (str(row[ix])) ds += ' ' + str(row[ix]); });
-      rec = { date: d, amount: Math.round(amt * 100) / 100, counterparty: cp, description: ds, account: str(g(row, 'account')) };
+      var bal = parseNumber(g(row, 'balance'));
+      rec = { date: d, amount: Math.round(amt * 100) / 100, counterparty: cp, description: ds, account: str(g(row, 'account')), balance: bal === null ? '' : bal };
       rec.key = uniq(['B', ymd(d), rec.amount.toFixed(2), norm(cp).slice(0, 40), norm(ds).slice(0, 60)].join('|'));
 
     } else if (type === 'INVOICES') {

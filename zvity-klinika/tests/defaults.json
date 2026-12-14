@@ -90,6 +90,16 @@
      "konto",
      "account"
     ]
+   },
+   {
+    "name": "balance",
+    "required": "ні",
+    "aliases": [
+     "saldo po transakcji",
+     "saldo po operacji",
+     "saldo",
+     "balance"
+    ]
    }
   ],
   "INVOICES": [

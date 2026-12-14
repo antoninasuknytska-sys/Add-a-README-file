@@ -1,0 +1,255 @@
+"""Miesięczny raport kliniki z plików: Felgdent (XLSX), wyciąg bankowy (PDF Erste / CSV / XLSX), rejestr faktur (XLSX).
+
+Użycie:
+  python3 raport_miesieczny.py --miesiac 2026-11 --pliki <folder z plikami> [--poprzedni Raport_kliniki_2026-10.xlsx] [--wyjscie <folder>]
+
+--poprzedni  raport z poprzedniego miesiąca: z niego przechodzą ustawienia (lekarze, %, reguły, kategorie)
+             i dane historyczne (porównanie z poprzednim miesiącem, arkusz «Rok»). Pierwszy raz: można pominąć.
+Wynik: Raport_kliniki_RRRR-MM.xlsx (cały skoroszyt), Raport_kliniki_RRRR-MM.pdf (Raport + Należności), log importu.
+Dane klientów nie trafiają do repozytorium — wszystko powstaje w folderze --wyjscie.
+"""
+import argparse, datetime, glob, json, os, shutil, subprocess, sys, tempfile
+from openpyxl import load_workbook
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, 'silnik'))
+import bank_pdf  # noqa: E402
+
+TEMPLATE = os.path.join(HERE, 'Zvity_kliniki.xlsx')
+REPORT_SHEETS = ('Raport', 'Rok', 'Instrukcja', 'Інструкція', 'Należności')
+# kolumny wprowadzania (czyszczone z danych demo w nowym szablonie)
+INPUTS = {"Візити": "ACDEFGHIJKLMNRST", "Банк": "ACDEFGJKL", "Фактури": "ABCDEFGHKN", "Витрати": "ACEFGHI", "Персонал": "ACDEF",
+          "Онлайн-записи": "ACDEFGH", "Google Ads": "ACDEFGH", "Пацієнти": "ABCD", "Wpłaty Felgdent": "ACDEFGH",
+          "Felgdent статуси": "ABCDE", "Записи Felgdent": "ACDEFGH", "Журнал імпорту": "ABCDEFG"}
+MAXROW = 6001
+
+
+def conv(v):
+    if isinstance(v, (datetime.date, datetime.datetime)):
+        return {'$d': v.isoformat() if isinstance(v, datetime.datetime) else v.isoformat() + 'T00:00:00'}
+    if isinstance(v, datetime.timedelta):
+        return round(v.total_seconds() / 3600, 2)
+    if v is None:
+        return ''
+    return v.strip() if isinstance(v, str) else v
+
+
+def is_formula(v):
+    return isinstance(v, str) and v.startswith('=')
+
+
+def prepare_workbook(previous, month, path_out):
+    """Nowy skoroszyt z aktualnego szablonu + ustawienia i dane z poprzedniego raportu."""
+    wb = load_workbook(TEMPLATE)
+    for name, cols in INPUTS.items():
+        if name not in wb.sheetnames:
+            continue
+        for row in wb[name].iter_rows(min_row=2):
+            for c in row:
+                if c.column_letter in cols and not is_formula(c.value):
+                    c.value = None
+    if previous:
+        old = load_workbook(previous)
+        copy_settings(old, wb)
+        for ws in old.worksheets:   # dane historyczne: arkusze danych 1:1 (kolumny w szablonie tylko dochodzą na końcu)
+            if ws.title not in INPUTS or ws.title not in wb.sheetnames:
+                continue
+            new = wb[ws.title]
+            for row in ws.iter_rows(min_row=2, max_row=min(ws.max_row, MAXROW)):
+                for c in row:
+                    if c.value is None or is_formula(c.value):
+                        continue
+                    tgt = new.cell(row=c.row, column=c.column)
+                    if not is_formula(tgt.value):
+                        tgt.value = c.value
+    else:   # pierwszy raz: bez demonstracyjnych lekarzy
+        dv = wb['Довідники']
+        for r in range(4, 21):
+            for col in range(1, 5):
+                dv.cell(row=r, column=col).value = None
+    wb['Налаштування']['B3'] = datetime.date(month.year, month.month, 1)
+    wb.save(path_out)
+
+
+def _norm(v):
+    return str(v or '').strip().lower()
+
+
+def _copy_range(src, dst, rng):
+    for row in src[rng]:
+        for c in row:
+            if not is_formula(c.value):
+                dst[c.coordinate].value = c.value
+
+
+def _merge_rows(src, dst, cols, first_row, last_row, key):
+    """Wiersze szablonu zostają; dopisujemy wiersze użytkownika, których w szablonie nie ma."""
+    have = set()
+    for r in range(first_row, last_row + 1):
+        vals = [dst[f'{c}{r}'].value for c in cols]
+        if vals[0] not in (None, ''):
+            have.add(key(vals))
+    free = [r for r in range(first_row, last_row + 1) if dst[f'{cols[0]}{r}'].value in (None, '')]
+    for r in range(first_row, last_row + 1):
+        vals = [src[f'{c}{r}'].value for c in cols]
+        if vals[0] in (None, '') or key(vals) in have or not free:
+            continue
+        t = free.pop(0)
+        for c, v in zip(cols, vals):
+            dst[f'{c}{t}'].value = v
+        have.add(key(vals))
+
+
+def copy_settings(old, wb):
+    """Ustawienia użytkownika z poprzedniego raportu → nowy szablon (odporne na zmiany szablonu)."""
+    o, n = old['Довідники'], wb['Довідники']
+    for rng in ('A4:D20', 'F4:F15', 'H4:H13', 'J4:K19', 'M4:O15'):
+        _copy_range(o, n, rng)
+    _merge_rows(o, n, ['Q', 'R'], 4, 63, key=lambda v: _norm(v[0]))
+    _merge_rows(old['Правила банку'], wb['Правила банку'], ['A', 'B', 'C'], 4, 303, key=lambda v: (_norm(v[0]), _norm(v[1]), _norm(v[2])))
+    o, n = old['Налаштування'], wb['Налаштування']
+    for rng in ('B3:B7', 'B10:B10', 'B13:C24'):
+        _copy_range(o, n, rng)
+    _copy_range(old['Послуги'], wb['Послуги'], 'A2:C500')
+    # dodatkowe nazwy kolumn wpisane przez użytkownika (Імпорт-налаштування, kolumna D)
+    o, n = old['Імпорт-налаштування'], wb['Імпорт-налаштування']
+    extra = {}
+    for r in range(4, 201):
+        if o[f'A{r}'].value and o[f'B{r}'].value:
+            extra[(o[f'A{r}'].value, o[f'B{r}'].value)] = [a.strip() for a in str(o[f'D{r}'].value or '').split(';') if a.strip()]
+    for r in range(4, 201):
+        k = (n[f'A{r}'].value, n[f'B{r}'].value)
+        if k in extra:
+            cur = [a.strip() for a in str(n[f'D{r}'].value or '').split(';') if a.strip()]
+            add = [a for a in extra[k] if _norm(a) not in map(_norm, cur)]
+            if add:
+                n[f'D{r}'].value = '; '.join(cur + add)
+
+
+def export_json(path_xlsx):
+    wb = load_workbook(path_xlsx)
+    out = {}
+    for ws in wb.worksheets:
+        if ws.title in ('Raport', 'Rok', 'Instrukcja', 'Інструкція'):
+            continue
+        out[ws.title] = [[conv(v) for v in row] for row in ws.iter_rows(min_row=1, max_row=min(ws.max_row, MAXROW), max_col=min(ws.max_column, 26), values_only=True)]
+    return out
+
+
+def read_inputs(paths):
+    files, notes = [], []
+    for p in paths:
+        name = os.path.basename(p)
+        low = name.lower()
+        try:
+            if low.endswith('.pdf'):
+                tx, opening, closing = bank_pdf.parse_pdf(p)
+                files.append({'file': name, 'type': 'BANK', 'sheets': [{'name': 'wyciag', 'rows': bank_pdf.to_rows(tx)}]})
+                notes.append(f'{name}: wyciąg PDF, {len(tx)} operacji, saldo {opening} → {closing}')
+            elif low.endswith(('.xlsx', '.xlsm')):
+                w = load_workbook(p, data_only=True)
+                files.append({'file': name, 'sheets': [{'name': ws.title, 'rows': [[conv(v) for v in r] for r in ws.iter_rows(values_only=True)]} for ws in w.worksheets]})
+            elif low.endswith(('.csv', '.txt')):
+                raw = open(p, 'rb').read()
+                try:
+                    text = raw.decode('utf-8')
+                except UnicodeDecodeError:
+                    text = raw.decode('cp1250')
+                files.append({'file': name, 'csv': text})
+            else:
+                notes.append(f'{name}: pominięto (nieobsługiwany format)')
+        except Exception as e:  # noqa: BLE001
+            notes.append(f'❌ {name}: {e}')
+    # kolejność: najpierw słowniki (czas wizyt, źródła), potem wizyty i płatności, na końcu faktury i bank
+    def rank(f):
+        n = f['file'].lower()
+        if 'dlugo' in n or 'ugo' in n and 'wizyty' in n: return 0
+        if 'pozyskani' in n: return 1
+        if f.get('type') == 'BANK' or n.endswith('.csv'): return 4
+        return 2
+    files.sort(key=rank)
+    return files, notes
+
+
+def write_back(path_xlsx, sheets):
+    wb = load_workbook(path_xlsx)
+    for name, rows in sheets.items():
+        if name not in wb.sheetnames:
+            continue
+        ws = wb[name]
+        for ri, row in enumerate(rows[1:], start=2):
+            for ci, v in enumerate(row, start=1):
+                c = ws.cell(row=ri, column=ci)
+                if is_formula(c.value) or is_formula(v):
+                    continue
+                if v == '' and c.value is None:
+                    continue
+                if isinstance(v, str) and len(v) >= 19 and v[4] == '-' and v[10] == 'T':
+                    v = datetime.datetime.fromisoformat(v.replace('Z', ''))
+                c.value = None if v == '' else v
+    wb.active = wb.sheetnames.index('Raport')
+    wb.save(path_xlsx)
+
+
+def recalc(path_xlsx):
+    found = glob.glob('/root/.claude/skills/**/xlsx/scripts/recalc.py', recursive=True)
+    if not found:
+        print('⚠ Nie znaleziono recalc.py — wartości przeliczy Excel / Google przy otwarciu; PDF będzie pusty.')
+        return False
+    res = subprocess.run([sys.executable, found[0], path_xlsx, '1200'], capture_output=True, text=True)
+    print(res.stdout.strip()[:400])
+    return True
+
+
+def render_pdf(path_xlsx, out_pdf):
+    tmp = tempfile.mkdtemp()
+    copy = os.path.join(tmp, os.path.basename(out_pdf).replace('.pdf', '.xlsx'))
+    wb = load_workbook(path_xlsx)
+    for ws in wb.worksheets:
+        if ws.title not in ('Raport', 'Należności'):
+            ws.sheet_state = 'hidden'
+            ws.print_area = None
+    wb.active = wb.sheetnames.index('Raport')
+    wb.save(copy)
+    soffice = glob.glob('/root/.claude/skills/**/xlsx/scripts/office/soffice.py', recursive=True)
+    cmd = [sys.executable, soffice[0]] if soffice else ['soffice']
+    subprocess.run(cmd + ['--headless', '--convert-to', 'pdf', copy, '--outdir', tmp], capture_output=True)
+    shutil.move(copy.replace('.xlsx', '.pdf'), out_pdf)
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--miesiac', required=True, help='RRRR-MM, np. 2026-11')
+    ap.add_argument('--pliki', required=True, nargs='+', help='folder z plikami lub lista plików')
+    ap.add_argument('--poprzedni', help='raport z poprzedniego miesiąca (XLSX)')
+    ap.add_argument('--wyjscie', default='.', help='folder wynikowy')
+    a = ap.parse_args()
+    month = datetime.date(*map(int, a.miesiac.split('-')), 1)
+    paths = []
+    for p in a.pliki:
+        paths += sorted(glob.glob(os.path.join(p, '*'))) if os.path.isdir(p) else [p]
+    os.makedirs(a.wyjscie, exist_ok=True)
+    base = os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.xlsx')
+    work = tempfile.mkdtemp()
+    prepare_workbook(a.poprzedni, month, base)
+    files, notes = read_inputs(paths)
+    json.dump(export_json(base), open(os.path.join(work, 'wb.json'), 'w'), ensure_ascii=False)
+    json.dump(files, open(os.path.join(work, 'files.json'), 'w'), ensure_ascii=False)
+    res = subprocess.run(['node', os.path.join(HERE, 'silnik', 'import_runner.js'), os.path.join(work, 'wb.json'),
+                          os.path.join(work, 'files.json'), a.miesiac, os.path.join(work, 'out.json')], capture_output=True, text=True)
+    if res.returncode:
+        sys.exit('Import nie powiódł się:\n' + res.stderr[-2000:])
+    out = json.load(open(os.path.join(work, 'out.json')))
+    write_back(base, out['sheets'])
+    log = notes + out['log']
+    open(os.path.join(a.wyjscie, f'Log_importu_{a.miesiac}.txt'), 'w').write('\n'.join(log))
+    print('\n'.join(log))
+    if recalc(base):
+        render_pdf(base, os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.pdf'))
+    shutil.rmtree(work, ignore_errors=True)
+    print('Gotowe:', base)
+
+
+if __name__ == '__main__':
+    main()

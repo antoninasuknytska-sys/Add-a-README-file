@@ -7,10 +7,10 @@ var FOLDER_IMPORT = 'Звіти клініки – Імпорт';
 var FOLDER_DONE = 'Оброблено';
 
 var UKLAD = {
-  VISITS:   { sheet: 'Візити', last: 3001, keyCol: 18,
+  VISITS:   { sheet: 'Візити', last: 6001, keyCol: 18,
               cols: { date: 1, patient: 3, isNew: 4, source: 5, doctor: 6, direction: 7, service: 8, amount: 9, lab: 10, prep: 11, payment: 12, status: 13, duration: 14, paid: 19, pos: 20 } },
   BANK:     { sheet: 'Банк', last: 3001, keyCol: 11,
-              cols: { date: 1, amount: 3, counterparty: 4, description: 5, autoCat: 6, manualCat: 7, account: 10 } },
+              cols: { date: 1, amount: 3, counterparty: 4, description: 5, autoCat: 6, manualCat: 7, account: 10, balance: 12 } },
   INVOICES: { sheet: 'Фактури', last: 3001, keyCol: 11,
               cols: { number: 1, date: 2, seller: 3, nip: 4, gross: 5, due: 6, category: 7, paidDate: 8, notes: 14 } },
   WPLATY:   { sheet: 'Wpłaty Felgdent', last: 3001, keyCol: 8, cols: { date: 1, patient: 3, service: 4, payment: 5, amount: 6, addedBy: 7 } },
@@ -206,7 +206,7 @@ function zapisz_(type, recs, cfg) {
     var t = Tabela_('BANK');
     recs.forEach(function (r) {
       r.autoCat = categorize(r.counterparty, r.description, r.amount, cfg.rules);
-      count(t.upsert(r.key, r, ['date', 'amount', 'counterparty', 'description', 'autoCat', 'account'], []));
+      count(t.upsert(r.key, r, ['date', 'amount', 'counterparty', 'description', 'autoCat', 'account', 'balance'], ['balance']));
     });
     t.save();
 
@@ -278,6 +278,7 @@ function zapisz_(type, recs, cfg) {
 
   } else if (type === 'VISITS' || type === 'FWIZYTY') {
     var res = zapiszWizyty_(recs);
+    listaNaleznosci_();
     added = res.added; updated = res.updated; warnings = res.warnings;
   }
   return { added: added, updated: updated, warnings: warnings };
@@ -393,6 +394,25 @@ function zapiszWizyty_(recs) {
   if (noDoctor) warnings.push('Візитів без лікаря: ' + noDoctor + ' (в оплатах Felgdent лікар не вказаний — див. аркуш «Візити», колонка «Лікар»).');
   if (usedFirstSeen) warnings.push('«Новий пацієнт» визначено за першим візитом у таблиці. Для точності завантажте список пацієнтів з Felgdent (з датою реєстрації).');
   return { added: added, updated: updated, warnings: warnings };
+}
+
+/** Аркуш «Należności»: усі неоплачені (або частково оплачені) візити з «Візитів», найновіші зверху. */
+function listaNaleznosci_() {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName('Należności');
+  if (!sh) return 0;
+  var t = Tabela_('VISITS'), out = [], today = new Date();
+  for (var i = 0; i < t.rows(); i++) {
+    var d = t.get(i, 'date'), val = Number(t.get(i, 'amount')), paid = t.get(i, 'paid');
+    if (!(d instanceof Date) || t.get(i, 'status') !== 'Виконано' || paid === '' || paid === null || isNaN(Number(paid))) continue;
+    if (val - Number(paid) <= 0.009) continue;
+    out.push([d, t.get(i, 'patient'), t.get(i, 'doctor'), t.get(i, 'service'), val, Number(paid), Math.round((val - Number(paid)) * 100) / 100,
+      Math.floor((today - d) / 86400000)]);
+  }
+  out.sort(function (a, b) { return b[0] - a[0]; });
+  sh.getRange(2, 1, 2999, 8).clearContent();
+  if (out.length) sh.getRange(2, 1, out.length, 8).setValues(out);
+  return out.length;
 }
 
 /** Довідкові дані про пацієнтів: дата реєстрації, джерело, онлайн-записи, джерело з попередніх візитів. */
