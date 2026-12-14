@@ -14,6 +14,15 @@ from openpyxl import load_workbook
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'silnik'))
 import bank_pdf  # noqa: E402
+import unicodedata as _ud
+
+AKCESORIA = ['zel do wybiel', 'szczotecz', 'pasta', 'nic dent', 'nici dent', 'irygator', 'plyn do plukania', 'plukanka', 'sprzedaz',
+             'produkt', 'akcesori', 'gumki ortodont', 'wosk ortodont', 'pojemnik', 'etui', 'tabletki', 'spray', 'zestaw do wybiel']
+
+
+def rodzaj(name):
+    t = ''.join(ch for ch in _ud.normalize('NFD', str(name).lower().replace('ł', 'l')) if not _ud.combining(ch))
+    return 'akcesoria' if any(w in t for w in AKCESORIA) else 'usługa'
 
 TEMPLATE = os.path.join(HERE, 'Zvity_kliniki.xlsx')
 REPORT_SHEETS = ('Raport', 'Rok', 'Instrukcja', 'Інструкція', 'Należności')
@@ -110,7 +119,11 @@ def copy_settings(old, wb):
     o, n = old['Налаштування'], wb['Налаштування']
     for rng in ('B3:B7', 'B10:B10', 'B13:C24'):
         _copy_range(o, n, rng)
-    _copy_range(old['Послуги'], wb['Послуги'], 'A2:C500')
+    _copy_range(old['Послуги'], wb['Послуги'], 'A2:D500')
+    ps = wb['Послуги']   # starsze raporty bez kolumny «Rodzaj»: uzupełnij automatycznie
+    for r in range(2, 501):
+        if ps[f'A{r}'].value and not ps[f'D{r}'].value:
+            ps[f'D{r}'].value = rodzaj(ps[f'A{r}'].value)
     # dodatkowe nazwy kolumn wpisane przez użytkownika (Імпорт-налаштування, kolumna D)
     o, n = old['Імпорт-налаштування'], wb['Імпорт-налаштування']
     extra = {}

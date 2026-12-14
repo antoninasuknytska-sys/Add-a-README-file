@@ -287,6 +287,14 @@ function directionFromType(typ) {
   return '';
 }
 
+/** Чи позиція — продаж аксесуара (гель, щітка, паста…), а не послуга. */
+var SLOWA_AKCESORIA = ['zel do wybiel', 'szczotecz', 'pasta', 'nic dent', 'nici dent', 'irygator', 'plyn do plukania', 'plukanka', 'sprzedaz',
+  'produkt', 'akcesori', 'gumki ortodont', 'wosk ortodont', 'pojemnik', 'etui', 'tabletki', 'spray', 'szczoteczka', 'zestaw do wybiel'];
+function rodzajUslugi(name) {
+  var t = ' ' + norm(name) + ' ';
+  return SLOWA_AKCESORIA.some(function (w) { return t.indexOf(w) >= 0; }) ? 'akcesoria' : 'usługa';
+}
+
 /** Рядки послуг з поля «Opis» Felgdent: «Wypełnienie … (25)\nKorona … (12)» → без номерів зубів. */
 function splitServices(opis) {
   return String(opis || '').split(/\r?\n|;/).map(function (x) { return x.replace(/\s*\([\d,\s\-]+\)\s*$/, '').trim(); }).filter(String);
@@ -576,5 +584,5 @@ if (typeof module !== 'undefined') {
   module.exports = { norm: norm, parseCsvText: parseCsvText, parseNumber: parseNumber, parseDate: parseDate, parseDuration: parseDuration,
     findHeader: findHeader, detectType: detectType, mapRecords: mapRecords, categorize: categorize, dirFromText: dirFromText,
     matchInvoices: matchInvoices, mapStatus: mapStatus, mapPayment: mapPayment, directionFromDoctor: directionFromDoctor,
-    directionFromService: directionFromService, directionFromType: directionFromType, splitServices: splitServices, felgdentStatus: felgdentStatus, PRIORYTET_NAPRAMKU: PRIORYTET_NAPRAMKU };
+    directionFromService: directionFromService, directionFromType: directionFromType, rodzajUslugi: rodzajUslugi, splitServices: splitServices, felgdentStatus: felgdentStatus, PRIORYTET_NAPRAMKU: PRIORYTET_NAPRAMKU };
 }

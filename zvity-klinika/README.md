@@ -30,7 +30,7 @@ python3 raport_miesieczny.py --miesiac 2026-11 --pliki <folder z plikami> --popr
 - **Pliki:** Felgdent (Status wizyt oraz wpłat, Koszty i wpłaty, Raport pozyskania pacjenta, Średnia długość wizyty, Raport przesunięć wizyt), wyciąg bankowy (PDF z Erste albo CSV/XLSX), rejestr faktur (XLSX, arkusz miesiąca np. «112026»).
 - **`--poprzedni`:** raport z poprzedniego miesiąca. Z niego przechodzą ustawienia (lekarze i %, reguły kategorii, progi kolorów, usługi) oraz historia (porównanie miesięcy, arkusz «Rok»). Ustawienia żyją w pliku raportu, nie w kodzie.
 - **Wynik:** `Raport_kliniki_RRRR-MM.xlsx` (cały skoroszyt), `Raport_kliniki_RRRR-MM.pdf` (Raport + Należności), `Log_importu_RRRR-MM.txt`.
-- **Raport zawiera:** P&L, cashflow (saldo początkowe → wpływy → wydatki wg grup → saldo końcowe), TOP 15 kosztów, opłacalność lekarzy i usług, obłożenie foteli, źródła pacjentów, faktury nieopłacone/przeterminowane, listę nieopłaconych wizyt.
+- **Raport zawiera:** P&L, cashflow (saldo początkowe → wpływy → wydatki wg grup → saldo końcowe), TOP 15 kosztów, opłacalność lekarzy, TOP 10 najbardziej dochodowych i 10 najmniej opłacalnych usług (pełna lista w arkuszu «Usługi»), sprzedaż akcesoriów, średni czas wizyty i średni rachunek, obłożenie foteli, źródła pacjentów, faktury nieopłacone/przeterminowane, listę nieopłaconych wizyt.
 - **Wymaga:** Python 3 + openpyxl, Node.js, LibreOffice, `pdftotext`.
 - **Dane klientów** powstają tylko w folderze `--wyjscie` i nie trafiają do repozytorium.
 

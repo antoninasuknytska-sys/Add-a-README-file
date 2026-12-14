@@ -215,7 +215,7 @@ cats = [("Materiały i narzędzia (zakupy)", "Матеріали"),
         ("Księgowość", "Адміністрування"), ("Oprogramowanie (Felgdent i in.)", "Адміністрування"), ("Telefon / internet", "Адміністрування"),
         ("Ubezpieczenie OC / mienia", "Адміністрування"), ("Szkolenia", "Адміністрування"), ("Biuro i drobne", "Адміністрування"),
         ("Prowizje (terminal, PayU, Mediraty, bank)", "Фінансові витрати"), ("Opłaty bankowe", "Фінансові витрати"), ("Kredyty / odsetki", "Фінансові витрати"),
-        ("Podatki (PIT/CIT, VAT)", "Податки і ZUS"), ("ZUS", "Податки і ZUS"), ("Wypłata właściciela", "Власник (виплата собі)"),
+        ("Podatki (PIT/CIT, VAT)", "Податки і ZUS"), ("ZUS", "Податки і ZUS"), ("Wypłata właściciela", "Власник (виплата собі)"), ("Akcesoria do sprzedaży (zakup)", "Матеріали"),
         ("Technik / laboratorium (koszt z Felgdent)", "Не рахувати: Felgdent"), ("Inne koszty gabinetu (Felgdent)", "Не рахувати: Felgdent"),
         ("Laboratorium – płatność (звірка)", "Лабораторія (технік)"),
         ("Implanty / preparaty – płatność (звірка)", "Спецпрепарати / імпланти"),
@@ -750,15 +750,17 @@ for i in range(2, N + 1):
     ga.cell(row=i, column=2).fill = CALC; ga.cell(row=i, column=6).number_format = ZL2
 
 sv = wb.create_sheet("Послуги")
-header(sv, 1, ["Послуга (точно як у Felgdent)", "Напрям", "Тривалість за замовчуванням, год"])
-widths(sv, {"A": 44, "B": 18, "C": 16, "E": 70}); sv.freeze_panes = "A2"; sv.row_dimensions[1].height = 32
+header(sv, 1, ["Послуга (точно як у Felgdent)", "Напрям", "Тривалість за замовчуванням, год", "Rodzaj (usługa / akcesoria)"])
+widths(sv, {"A": 44, "B": 18, "C": 16, "D": 16, "E": 70}); sv.freeze_panes = "A2"; sv.row_dimensions[1].height = 32
 sv["E1"] = "Скрипт додає сюди нові послуги з Felgdent. Червоне = вкажіть напрям (один раз), далі він підставлятиметься автоматично."
 sv["E1"].font = font(italic=True, color="444444"); sv["E1"].alignment = Alignment(wrap_text=True)
 r = 2
 for d_, lst in services.items():
     for s in lst:
-        sv.cell(row=r, column=1, value=s[0]); sv.cell(row=r, column=2, value=d_); sv.cell(row=r, column=3, value=s[4]); r += 1
+        sv.cell(row=r, column=1, value=s[0]); sv.cell(row=r, column=2, value=d_); sv.cell(row=r, column=3, value=s[4]); sv.cell(row=r, column=4, value="usługa"); r += 1
+sv.cell(row=r, column=1, value="Żel do wybielania (sprzedaż)"); sv.cell(row=r, column=2, value="Profilaktyka"); sv.cell(row=r, column=4, value="akcesoria")
 add_list(sv, "B2:B500", f"{D}$F$4:$F$15")
+add_list(sv, "D2:D500", '"usługa,akcesoria"')
 cf_rules(sv, "B2:B500", None, None, 'AND($A2<>"",$B2="")')
 
 jl = wb.create_sheet("Журнал імпорту")
@@ -835,6 +837,7 @@ for col, txt, (bg, tx) in (("B", "ДОБРЕ", (GOOD_F, GOOD_T)), ("C", "СЕР�
     c = put(db, f"{col}3", txt, bold=True, fl=fill(bg), color=tx, align="center")
 db["E3"] = "Пороги кольорів — на аркуші «Налаштування»"; db["E3"].font = font(italic=True, color="999999", size=9)
 M, Pm = "$B$2", "$D$2"
+M_US = f"{MCUR}"
 
 # --- розміщення секцій ---
 K0 = 5            # 1. KPI
@@ -846,7 +849,7 @@ NP = PL0 + 17     # рядок чистого прибутку
 # 1. KPI
 section(db, K0, "1. ГОЛОВНЕ ЗА 5 СЕКУНД")
 header(db, K0 + 1, ["Показник", "Виручка", "Чистий прибуток", "Рентабельність", "Візитів (виконано)", "Нових пацієнтів", "Середній чек",
-                    "Завантаження крісел", "Неявки + скасування"], 1, SUB)
+                    "Завантаження крісел", "Неявки + скасування", "Середній час візиту"], 1, SUB)
 db.row_dimensions[K0 + 1].height = 30
 rT, rP, rC, rS = K0 + 2, K0 + 3, K0 + 4, K0 + 5
 for rr, lbl in ((rT, "Цей місяць"), (rP, "Минулий місяць"), (rC, "Зміна"), (rS, "ОЦІНКА")):
@@ -854,8 +857,8 @@ for rr, lbl in ((rT, "Цей місяць"), (rP, "Минулий місяць")
 def kpi(m, col):
     return [f"={rev(m)}", f"={col}{NP}", f"=IFERROR({col}{NP}/{col}{PL0+1},0)", f"={cnt(m)}", f"={newp(m)}", f"=IFERROR({rev(m)}/{cnt(m)},0)",
             f"=IFERROR({hrs(m)}/{cap(m)},0)",
-            f'={noshow(m)}']
-kfmt = [ZL, ZL, PCT, NUM, NUM, ZL, PCT, PCT]
+            f'={noshow(m)}', f"=IFERROR({hrs(m)}/{cnt(m)}*60,0)"]
+kfmt = [ZL, ZL, PCT, NUM, NUM, ZL, PCT, PCT, '0" min";-0" min";"-"']
 PPF = '+0.0" п.п.";-0.0" п.п.";"0"'
 for j, (fc, fp) in enumerate(zip(kpi(M, "B"), kpi(Pm, "C"))):
     col = L(2 + j)
@@ -869,7 +872,7 @@ g, mm = T("chg"); gp, mp = T("chgpp")
 stat = {
     "B": st_hi(f"B{rC}", g, mm), "C": f'IF(C{rT}<0,"погано",{st_hi(f"D{rT}", *T("margin"))})', "D": st_hi(f"D{rT}", *T("margin")),
     "E": st_hi(f"E{rC}", g, mm), "F": st_hi(f"F{rC}", g, mm), "G": st_hi(f"G{rC}", g, mm),
-    "H": st_hi(f"H{rT}", *T("util")), "I": st_lo(f"I{rT}", *T("noshow"))}
+    "H": st_hi(f"H{rT}", *T("util")), "I": st_lo(f"I{rT}", *T("noshow")), "J": '""'}
 for col, f in stat.items():
     put(db, f"{col}{rS}", "=" + f, bold=True, align="center")
 cf_text(db, f"B{rT}:I{rT}", f"B${rS}")
@@ -957,7 +960,7 @@ cf_text(db, f"A{NP}:B{NP+1}", f"$G{NP}")
 DR0 = PL_END + 3
 section(db, DR0 - 1, "4. ХТО З ЛІКАРІВ ВИГІДНИЙ (крісел лише 2 → головне: прибуток клініки за годину крісла)")
 header(db, DR0, ["Лікар / гігієністка", "Візитів", "Нових пацієнтів", "Виручка", "Середній чек", "Годин у кріслі", "Виручка за год",
-                 "Виплата лікарю", "Прибуток клініки*", "Прибуток клініки за год", "Неявки / скас.", "Ранг", "Оцінка"], 1, SUB)
+                 "Виплата лікарю", "Прибуток клініки*", "Прибуток клініки за год", "Неявки / скас.", "Сер. час візиту", "Оцінка"], 1, SUB)
 db.row_dimensions[DR0].height = 42
 NDOC = 12
 DRT = DR0 + NDOC + 1
@@ -969,16 +972,16 @@ for i in range(NDOC):
     fs = [cnt(M, x), newp(M, x), rev(M, x), f"IFERROR(D{rr}/B{rr},0)", hrs(M, x), f"IFERROR(D{rr}/F{rr},0)",
           f"IF({act}>0,{act},{payout(M, x)})", f"D{rr}-{lab(M, x)}-{prep(M, x)}-H{rr}",
           f'IF(F{rr}=0,"",I{rr}/F{rr})', f'COUNTIFS({VB},{M},{VF},{nm},{VM},"Неявка")+COUNTIFS({VB},{M},{VF},{nm},{VM},"Скасовано")',
-          f'IF(J{rr}="","",RANK(J{rr},$J${DR0+1}:$J${DR0+NDOC}))', st_hi(f"IFERROR(J{rr}/$J${DRT},\"\")", rg, rm)]
-    fm = [NUM, NUM, ZL, ZL, H1, ZL, ZL, ZL, ZL, NUM, "0", None]
+          f'IFERROR(F{rr}/B{rr}*60,"")', st_hi(f"IFERROR(J{rr}/$J${DRT},\"\")", rg, rm)]
+    fm = [NUM, NUM, ZL, ZL, H1, ZL, ZL, ZL, ZL, NUM, '0" min"', None]
     for j, (f, fmt) in enumerate(zip(fs, fm)):
         col = L(2 + j)
         put(db, f"{col}{rr}", f'=IF($A{rr}="","",{f})', fmt, bold=col == "M", align="center" if col in "BCFKLM" else None)
 put(db, f"A{DRT}", "РАЗОМ / СЕРЕДНЄ", bold=True, fl=TOT)
 for col, fmt in zip("BCDEFGHIJKLM", [NUM, NUM, ZL, ZL, H1, ZL, ZL, ZL, ZL, NUM, None, None]):
     rng = f"{col}{DR0+1}:{col}{DR0+NDOC}"
-    f = {"E": f"=IFERROR(D{DRT}/B{DRT},0)", "G": f"=IFERROR(D{DRT}/F{DRT},0)", "J": f"=IFERROR(I{DRT}/F{DRT},0)", "L": None, "M": None}.get(col, f"=SUM({rng})")
-    put(db, f"{col}{DRT}", f, fmt, bold=True, fl=TOT)
+    f = {"E": f"=IFERROR(D{DRT}/B{DRT},0)", "G": f"=IFERROR(D{DRT}/F{DRT},0)", "J": f"=IFERROR(I{DRT}/F{DRT},0)", "L": f'=IFERROR(F{DRT}/B{DRT}*60,"")', "M": None}.get(col, f"=SUM({rng})")
+    put(db, f"{col}{DRT}", f, '0" min"' if col == "L" else fmt, bold=True, fl=TOT)
 cf_text(db, f"A{DR0+1}:A{DR0+NDOC}", f"$M{DR0+1}"); cf_text(db, f"I{DR0+1}:J{DR0+NDOC}", f"$M{DR0+1}"); cf_text(db, f"M{DR0+1}:M{DR0+NDOC}", f"$M{DR0+1}")
 db[f"A{DRT+1}"] = "* Прибуток клініки = вартість − технік − спецпрепарати − виплата лікарю (фактура з реєстру, якщо є; інакше за %). Оцінка: порівняно із середнім по клініці."
 db[f"A{DRT+1}"].font = font(italic=True, size=8, color="666666")
@@ -1080,6 +1083,7 @@ ch = [("Доступно годин крісел (крісла × години �
       ("Втрачена виручка через неявки/скасування", lambda m: f'SUMIFS({VI},{VB},{m},{VM},"Неявка")+SUMIFS({VI},{VB},{m},{VM},"Скасовано")', ZL),
       ("ПОТЕНЦІАЛ: +маржа, якщо заповнити 25% вільних годин", lambda m: f"IFERROR(({cap(m)}-{hrs(m)})*0.25*{marg(m)}/{hrs(m)},0)", ZL),
       ("Частка візитів повторних пацієнтів, %", lambda m: f'IFERROR(COUNTIFS({VB},{m},{VM},{OK},{VD},"Ні",{VT},{FIRST})/{cnt(m)},0)', PCT),
+      ("Середній час візиту, хв", lambda m: f"IFERROR({hrs(m)}/{cnt(m)}*60,0)", '0" min";-0" min";"-"'),
       ("Перенесено візитів (звіт Felgdent)", lambda m: f'COUNTIFS({ZB},{m},{ZD},"Перенесено")', NUM),
       ("Неявки (звіт Felgdent «Status wizyt»)", lambda m: f'SUMIFS({FSD},{FSA},{m},{FSC},"Неявка")', NUM)]
 for i, (lbl, fn, fmt) in enumerate(ch):
@@ -1244,7 +1248,75 @@ for k in range(TC_ROWS):
     put(db, f"E{r_}", f'=IF(D{r_}="","",IFERROR(D{r_}/$B${r0},0))', PCT, align="center")
     put(db, f"F{r_}", f'=IF(D{r_}="","",IFERROR(D{r_}/$B${NP-1},0))', PCT, align="center")
 cf_rules(db, f"F{TC0+1}:F{TC0+TC_ROWS}", None, f"AND(ISNUMBER(F{TC0+1}),F{TC0+1}>=0.1)", None)
-db.print_area = f"A1:M{TC0+TC_ROWS+1}"
+# аркуш «Usługi»: кожна послуга з «Послуг» за звітний місяць
+us = wb.create_sheet("Usługi")
+header(us, 1, ["Usługa", "Specjalizacja", "Rodzaj", "Liczba wykonań", "Przychód, zł", "Średnia cena, zł", "Godziny na fotelu*",
+               "Marża kliniki, zł", "Marża, %", "Marża na godz., zł", "pomoc: top", "pomoc: dół"])
+widths(us, {"A": 50, "B": 16, "C": 11, "D": 10, "E": 13, "F": 12, "G": 10, "H": 13, "I": 9, "J": 12, "K": 4, "L": 4})
+us.freeze_panes = "B2"; us.row_dimensions[1].height = 32
+us["N1"] = ("Miesiąc jak w raporcie. * Czas wizyty jest przypisany do pierwszej usługi wizyty, więc marża na godzinę dla usług "
+            "wykonywanych razem z innymi jest przybliżona. Rodzaj (usługa / akcesoria) ustawia się w arkuszu «Послуги».")
+us["N1"].font = font(italic=True, size=8, color="666666"); us["N1"].alignment = Alignment(wrap_text=True); us.column_dimensions["N"].width = 60
+VH = vr("H")
+SVA, SVB, SVD = "'Послуги'!$A$2:$A$500", "'Послуги'!$B$2:$B$500", "'Послуги'!$D$2:$D$500"
+for i in range(2, 501):
+    a_ = f"$A{i}"; x_ = f",{VH},{a_}"
+    us[f"A{i}"] = f"=IF('Послуги'!A{i}=\"\",\"\",'Послуги'!A{i})"
+    us[f"B{i}"] = f"=IF({a_}=\"\",\"\",'Послуги'!B{i}&\"\")"
+    us[f"C{i}"] = f"=IF({a_}=\"\",\"\",IF('Послуги'!D{i}=\"\",\"usługa\",'Послуги'!D{i}))"
+    us[f"D{i}"] = f"=IF({a_}=\"\",\"\",COUNTIFS({VB},{M_US},{VM},{OK}{x_}))"
+    us[f"E{i}"] = f"=IF({a_}=\"\",\"\",SUMIFS({VI},{VB},{M_US},{VM},{OK}{x_}))"
+    us[f"F{i}"] = f'=IF(OR({a_}="",N(D{i})=0),"",E{i}/D{i})'
+    us[f"G{i}"] = f"=IF({a_}=\"\",\"\",SUMIFS({VN},{VB},{M_US},{VM},{OK}{x_}))"
+    us[f"H{i}"] = f"=IF({a_}=\"\",\"\",SUMIFS({VQ},{VB},{M_US},{VM},{OK}{x_}))"
+    us[f"I{i}"] = f'=IF(OR({a_}="",N(E{i})=0),"",H{i}/E{i})'
+    us[f"J{i}"] = f'=IF(OR({a_}="",N(G{i})=0),"",H{i}/G{i})'
+    us[f"K{i}"] = f'=IF(N(H{i})>0,H{i}+ROW()/1000000,"")'
+    us[f"L{i}"] = f'=IF(AND(N(D{i})>=3,N(G{i})>0,C{i}="usługa"),J{i}+ROW()/1000000,"")'
+    for col, fmt in (("E", ZL), ("F", ZL), ("G", H1), ("H", ZL), ("I", PCT), ("J", ZL)): us[f"{col}{i}"].number_format = fmt
+us.column_dimensions["K"].hidden = True; us.column_dimensions["L"].hidden = True
+us.sheet_properties.tabColor = "1F4E5A"
+UA_, UD_, UE_, UH_, UI_, UJ_, UK_, UL_ = ["'Usługi'!$%s$2:$%s$500" % (c, c) for c in "ADEHIJKL"]
+
+S11 = TC0 + TC_ROWS + 3
+section(db, S11 - 1, "11. ПОСЛУГИ: ТОП-10 НАЙПРИБУТКОВІШИХ І 10 НАЙМЕНШ ВИГІДНИХ")
+header(db, S11, ["Найприбутковіші послуги", "Разів", "Виручка", "Маржа клініки", "Маржа, %", "Маржа за год"], 1, SUB)
+for k in range(10):
+    r_ = S11 + 1 + k; big = f"LARGE({UK_},{k+1})"; ix = f"MATCH({big},{UK_},0)"
+    put(db, f"A{r_}", f'=IFERROR(INDEX({UA_},{ix}),"")', bold=True)
+    for col, rng, fmt in (("B", UD_, NUM), ("C", UE_, ZL), ("D", UH_, ZL), ("E", UI_, PCT), ("F", UJ_, ZL)):
+        put(db, f"{col}{r_}", f'=IFERROR(INDEX({rng},{ix}),"")', fmt, align="center" if col in "BE" else None)
+cf_rules(db, f"A{S11+1}:F{S11+10}", f'$A{S11+1}<>""', None, None)
+B11 = S11 + 12
+header(db, B11, ["Найменш вигідні (маржа за год, від 3 разів)", "Разів", "Виручка", "Маржа клініки", "Маржа, %", "Маржа за год"], 1, SUB)
+db.row_dimensions[B11].height = 30
+for k in range(10):
+    r_ = B11 + 1 + k; sm_ = f"SMALL({UL_},{k+1})"; ix = f"MATCH({sm_},{UL_},0)"
+    put(db, f"A{r_}", f'=IFERROR(INDEX({UA_},{ix}),"")', bold=True)
+    for col, rng, fmt in (("B", UD_, NUM), ("C", UE_, ZL), ("D", UH_, ZL), ("E", UI_, PCT), ("F", UJ_, ZL)):
+        put(db, f"{col}{r_}", f'=IFERROR(INDEX({rng},{ix}),"")', fmt, align="center" if col in "BE" else None)
+cf_rules(db, f"A{B11+1}:F{B11+10}", None, None, f'$A{B11+1}<>""')
+db[f"A{B11+11}"] = "Повний список усіх послуг — на аркуші «Usługi». Маржа = вартість − технік − препарати − виплата лікарю."
+db[f"A{B11+11}"].font = font(italic=True, size=8, color="666666")
+
+S12 = B11 + 14
+section(db, S12 - 1, "12. ПРОДАЖ АКСЕСУАРІВ (гелі, щітки, пасти тощо)")
+header(db, S12, ["Показник", "Цей місяць", "Минулий місяць"], 1, SUB)
+def acc_rev(m): return f"SUMPRODUCT(SUMIFS({VI},{VB},{m},{VM},{OK},{VH},{SVA})*({SVD}=\"akcesoria\"))"
+def acc_cnt(m): return f"SUMPRODUCT(COUNTIFS({VB},{m},{VM},{OK},{VH},{SVA})*({SVD}=\"akcesoria\"))"
+def acc_cost(m): return cat_cost(m, '"Akcesoria do sprzedaży (zakup)"')
+acc = [("Продано позицій", acc_cnt, NUM), ("Виручка з продажу", acc_rev, ZL), ("Закупівля аксесуарів (фактури)", acc_cost, ZL),
+       ("Маржа на аксесуарах", lambda m: f"{acc_rev(m)}-{acc_cost(m)}", ZL),
+       ("Маржа, %", lambda m: f"IFERROR(({acc_rev(m)}-{acc_cost(m)})/{acc_rev(m)},0)", PCT),
+       ("Частка в загальній виручці", lambda m: f"IFERROR({acc_rev(m)}/{rev(m)},0)", PCT)]
+for i, (lbl, fn, fmt) in enumerate(acc):
+    r_ = S12 + 1 + i
+    put(db, f"A{r_}", lbl, bold=lbl.startswith("Маржа на"))
+    put(db, f"B{r_}", f"={fn(M)}", fmt, align="center"); put(db, f"C{r_}", f"={fn(Pm)}", fmt, align="center")
+cf_rules(db, f"B{S12+4}:C{S12+4}", f"B{S12+4}>0", None, f"B{S12+4}<0")
+db[f"A{S12+7}"] = "Аксесуари = послуги з позначкою «akcesoria» на аркуші «Послуги». Закупівля — фактури з категорією «Akcesoria do sprzedaży (zakup)»."
+db[f"A{S12+7}"].font = font(italic=True, size=8, color="666666")
+db.print_area = f"A1:M{S12+8}"
 db.page_setup.orientation = "portrait"; db.page_setup.paperSize = 9
 db.page_setup.fitToWidth = 1; db.page_setup.fitToHeight = 0
 db.sheet_properties.pageSetUpPr.fitToPage = True
@@ -1430,7 +1502,7 @@ for name in ("Візити", "Банк", "Фактури", "Витрати", "П
 # ========================= ЖОВТЕ / СІРЕ + ЗАХИСТ =========================
 UNLOCK = Protection(locked=False)
 INPUT_COLS = {"Візити": ("ACDEFGHIJKLMN", NV), "Банк": ("ACDEGJ", N), "Фактури": ("ABCDEFGHN", N), "Wpłaty Felgdent": ("ACDEFG", N), "Витрати": ("ACEFGH", N), "Felgdent статуси": ("ABCD", 500), "Записи Felgdent": ("ACDEFG", 5001),
-              "Персонал": ("ACDEF", 500), "Онлайн-записи": ("ACDEFG", N), "Google Ads": ("ACDEFG", N), "Пацієнти": ("ABC", N), "Послуги": ("ABC", 500)}
+              "Персонал": ("ACDEF", 500), "Онлайн-записи": ("ACDEFG", N), "Google Ads": ("ACDEFG", N), "Пацієнти": ("ABC", N), "Послуги": ("ABCD", 500)}
 CALC_COLS = {"Візити": ("BOPQ", "RST"), "Банк": ("BHI", "FKL"), "Фактури": ("IJLM", "K"), "Wpłaty Felgdent": ("B", "H"), "Витрати": ("BD", "I"), "Felgdent статуси": ("", "E"), "Записи Felgdent": ("B", "H"), "Персонал": ("BG", ""),
              "Онлайн-записи": ("B", "H"), "Google Ads": ("B", "H"), "Пацієнти": ("", "D")}
 def protect(ws):
@@ -1468,10 +1540,10 @@ for ws in (wb["Raport"], wb["Rok"]):
                 if (c.fill is None or c.fill.fgColor.rgb in ("00000000", None)) and not (c.font and c.font.color and c.font.color.rgb == "00FFFFFF"):
                     c.fill = GREY_DASH
     protect(ws)
-protect(wb["Інструкція"]); protect(wb["Instrukcja"])
+protect(wb["Інструкція"]); protect(wb["Instrukcja"]); protect(wb["Usługi"])
 
 # порядок аркушів
-order = ["Raport", "Należności", "Rok", "Instrukcja", "Інструкція", "Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads",
+order = ["Raport", "Należności", "Usługi", "Rok", "Instrukcja", "Інструкція", "Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads",
          "Пацієнти", "Felgdent статуси", "Записи Felgdent", "Wpłaty Felgdent", "Послуги", "Довідники", "Правила банку", "Імпорт-налаштування", "Налаштування", "Журнал імпорту"]
 wb._sheets = [wb[n] for n in order]
 for ws in wb.worksheets:

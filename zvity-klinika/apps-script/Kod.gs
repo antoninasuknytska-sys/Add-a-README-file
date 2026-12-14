@@ -312,7 +312,7 @@ function zapiszWizyty_(recs) {
   function usluga(name) {   // напрям і тривалість однієї послуги; нові послуги — на аркуш «Послуги» з підказаним напрямом
     var k = norm(name);
     if (!k) return {};
-    if (!servMap[k]) { servMap[k] = { dir: directionFromService(name), dur: '' }; newServ.push([name, servMap[k].dir, '']); }
+    if (!servMap[k]) { servMap[k] = { dir: directionFromService(name), dur: '' }; newServ.push([name, servMap[k].dir, '', rodzajUslugi(name)]); }
     return servMap[k];
   }
   // лікарі: назва, % і середня тривалість (D) з «Довідників»
@@ -382,7 +382,7 @@ function zapiszWizyty_(recs) {
   });
   t.save();
   if (newServ.length) {
-    shS.getRange(servNext + 2, 1, newServ.length, 3).setValues(newServ);
+    shS.getRange(servNext + 2, 1, newServ.length, 4).setValues(newServ);
     var bez = newServ.filter(function (x) { return !x[1]; }).length;
     warnings.push('Нових послуг на аркуші «Послуги»: ' + newServ.length + (bez ? ' (без напряму — червоні: ' + bez + ')' : ' — напрям підставлено автоматично, перевірте'));
   }

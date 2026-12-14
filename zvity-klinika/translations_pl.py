@@ -119,6 +119,17 @@ PLAIN = {
     "Спецпрепарати / імпланти": "Preparaty / implanty", "Матеріали": "Materiały", "Приміщення": "Lokal", "Обладнання": "Sprzęt",
     "Адміністрування": "Administracja", "Фінансові витрати": "Koszty finansowe", "Податки і ZUS": "Podatki i ZUS",
     "Власник (виплата собі)": "Właściciel", "⚠ без категорії": "⚠ bez kategorii",
+    "Середній час візиту": "Średni czas wizyty", "Сер. час візиту": "Śr. czas wizyty", "Середній час візиту, хв": "Średni czas wizyty, min",
+    "11. ПОСЛУГИ: ТОП-10 НАЙПРИБУТКОВІШИХ І 10 НАЙМЕНШ ВИГІДНИХ": "11. USŁUGI: TOP 10 NAJBARDZIEJ DOCHODOWYCH I 10 NAJMNIEJ OPŁACALNYCH",
+    "Найприбутковіші послуги": "Najbardziej dochodowe usługi", "Разів": "Ile razy", "Маржа клініки": "Marża kliniki", "Маржа за год": "Marża na godz.",
+    "Найменш вигідні (маржа за год, від 3 разів)": "Najmniej opłacalne (marża na godz., min. 3 razy)",
+    "Повний список усіх послуг — на аркуші «Usługi». Маржа = вартість − технік − препарати − виплата лікарю.":
+        "Pełna lista usług — w arkuszu «Usługi». Marża = wartość − technik − preparaty − wynagrodzenie lekarza.",
+    "12. ПРОДАЖ АКСЕСУАРІВ (гелі, щітки, пасти тощо)": "12. SPRZEDAŻ AKCESORIÓW (żele, szczoteczki, pasty itp.)",
+    "Продано позицій": "Sprzedane pozycje", "Виручка з продажу": "Przychód ze sprzedaży", "Закупівля аксесуарів (фактури)": "Zakup akcesoriów (faktury)",
+    "Маржа на аксесуарах": "Marża na akcesoriach", "Частка в загальній виручці": "Udział w całym przychodzie",
+    "Аксесуари = послуги з позначкою «akcesoria» на аркуші «Послуги». Закупівля — фактури з категорією «Akcesoria do sprzedaży (zakup)».":
+        "Akcesoria = pozycje oznaczone «akcesoria» w arkuszu «Послуги». Zakup = faktury z kategorią «Akcesoria do sprzedaży (zakup)».",
     "до мин. міс.": "do poprz. mies.",
     # Рік
     "ДИНАМІКА ЗА РІК": "DYNAMIKA ROCZNA", "Рік:": "Rok:", "Разом / сер.": "Razem / śr.",
