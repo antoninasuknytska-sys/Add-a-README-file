@@ -125,7 +125,7 @@
 <script>
 (function () {
   const H = 36e5;
-  const UI_VERSION = '2026-12-29.2'; // ta sama musi być w Kod.gs
+  const UI_VERSION = '2026-12-29.3'; // ta sama musi być w Kod.gs
   const S = { data: null, tab: 'now', q: '', busy: false, modalOpen: false };
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -158,6 +158,7 @@
       inbox().forEach(i => { before[i.id] = 1; });
       const d = await api('checkNow');
       if (S.busy || S.modalOpen) return; // ktoś zaczął coś robić w trakcie — nie przerywamy
+      if (document.activeElement && /^p(From|To)$/.test(document.activeElement.id)) { S.data = d; return; } // ktoś wybiera daty w statystykach
       S.data = d;
       const fresh = inbox().filter(i => !before[i.id] && (i.status === 'new' || (isTalk(i) && !i.tags)));
       if (fresh.length) notifyNew(fresh);
@@ -1091,66 +1092,127 @@
     return h;
   }
 
+  /* ---------- statystyki za wybrany okres ---------- */
+  const dayStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
+  const isoDay = ts => { const d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  const fromIso = (v, end) => { const m = String(v || '').split('-').map(Number); if (m.length !== 3 || !m[0]) return null; return new Date(m[0], m[1] - 1, m[2], end ? 23 : 0, end ? 59 : 0, end ? 59 : 0, end ? 999 : 0).getTime(); };
+  function periodPreset(k) {
+    const t = now(), d0 = dayStart(t), D = 864e5, n = new Date(t);
+    const end = d0 + D - 1;
+    switch (k) {
+      case 'today': return { from: d0, to: end, label: 'dziś' };
+      case 'yesterday': return { from: d0 - D, to: d0 - 1, label: 'wczoraj' };
+      case '30': return { from: d0 - 29 * D, to: end, label: 'ostatnie 30 dni' };
+      case 'month': return { from: new Date(n.getFullYear(), n.getMonth(), 1).getTime(), to: end, label: 'ten miesiąc' };
+      case 'prevMonth': return { from: new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime(), to: new Date(n.getFullYear(), n.getMonth(), 1).getTime() - 1, label: 'poprzedni miesiąc' };
+      case 'year': return { from: new Date(n.getFullYear(), 0, 1).getTime(), to: end, label: 'ten rok' };
+      default: return { from: d0 - 6 * D, to: end, label: 'ostatnie 7 dni' };
+    }
+  }
+  S.period = periodPreset('7'); S.periodKey = '7'; S.stats = null;
+  async function loadStats() {
+    S.statsLoading = true; render();
+    try { S.stats = await api('getStatsData', { from: S.period.from, to: S.period.to }); S.stats._key = S.period.from + '|' + S.period.to; }
+    catch (e) { toast('⚠️ Nie udało się pobrać statystyk: ' + (e && e.message || e)); }
+    S.statsLoading = false; render();
+  }
+  function periodBar() {
+    const btn = (k, l) => '<button class="small' + (S.periodKey === k ? ' primary' : '') + '" data-period="' + k + '">' + l + '</button>';
+    return '<div class="card" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">' +
+      '<b style="margin-right:6px">📅 Okres:</b>' + btn('today', 'Dziś') + btn('yesterday', 'Wczoraj') + btn('7', '7 dni') + btn('30', '30 dni') +
+      btn('month', 'Ten miesiąc') + btn('prevMonth', 'Poprzedni miesiąc') + btn('year', 'Ten rok') +
+      '<span style="margin-left:10px" class="hint">od</span><input type="date" id="pFrom" value="' + isoDay(S.period.from) + '" style="width:auto">' +
+      '<span class="hint">do</span><input type="date" id="pTo" value="' + isoDay(S.period.to) + '" style="width:auto">' +
+      '<button class="small primary" id="pGo">Pokaż</button></div>';
+  }
+  function bindStats() {
+    document.querySelectorAll('[data-period]').forEach(b => b.onclick = () => { S.periodKey = b.dataset.period; S.period = periodPreset(b.dataset.period); loadStats(); });
+    const go = $('#pGo');
+    if (go) go.onclick = () => {
+      const f = fromIso($('#pFrom').value), t = fromIso($('#pTo').value, true);
+      if (f == null || t == null || f > t) return toast('Wybierz poprawne daty „od” i „do”');
+      S.periodKey = 'custom'; S.period = { from: f, to: t, label: fmtDay(f) + ' – ' + fmtDay(t) }; loadStats();
+    };
+  }
+  const fmtDay = ts => { const d = new Date(ts); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
+
   function viewStats() {
-    const all = S.data.tasks, open = openTasks(), t0 = now();
-    const overdue = open.filter(t => urgency(t) === 'overdue'), stale = open.filter(isStale);
-    const weekAgo = t0 - 7 * 864e5;
-    const closed = all.filter(t => t.status !== 'open');
-    const closedWeek = closed.filter(t => t.closedAt > weekAgo);
-    const avgDays = list => { const d = list.filter(t => t.status === 'done'); return d.length ? (d.reduce((s, t) => s + (t.closedAt - t.createdAt), 0) / d.length / 864e5).toFixed(1) : '—'; };
+    const P = S.period, inP = ts => ts >= P.from && ts <= P.to;
+    const ready = S.stats && S.stats._key === P.from + '|' + P.to;
+    if (!ready && !S.statsLoading) setTimeout(loadStats, 0);
+    const open = openTasks(), overdue = open.filter(t => urgency(t) === 'overdue'), stale = open.filter(isStale);
     const tile = (n, l, cls) => '<div class="tile ' + (cls || '') + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>';
-    let h = '<h2>Ogólny obraz</h2><div class="tiles">' +
+    let h = '<h2>Teraz</h2><div class="tiles">' +
       tile(open.length, 'otwartych spraw') + tile(overdue.length, 'zaległych', overdue.length ? 'red' : 'green') +
       tile(stale.length, 'bez ruchu > ' + cfg().staleHours + ' godz.', stale.length ? 'red' : 'green') +
-      tile(closedWeek.length, 'zamknięto w 7 dni', 'green') + tile(avgDays(closed), 'dni średnio do realizacji') + '</div>';
+      tile(newInbox().length, 'wiadomości czeka na obsługę', newInbox().some(isLate) ? 'red' : 'green') + '</div>';
+    h += periodBar();
+    if (!ready) return h + '<div class="empty">⏳ Liczę statystyki za: ' + esc(P.label) + '…</div>' + statsTail(open, stale);
+    const all = S.stats.tasks, ib = S.stats.inbox, lbl = ' (' + esc(P.label) + ')';
+    const closedP = all.filter(t => t.status !== 'open' && inP(t.closedAt)), createdP = all.filter(t => inP(t.createdAt));
+    const avgDays = list => { const d = list.filter(t => t.status === 'done'); return d.length ? (d.reduce((s, t) => s + (t.closedAt - t.createdAt), 0) / d.length / 864e5).toFixed(1) : '—'; };
+    h += '<h2>Sprawy' + lbl + '</h2><div class="tiles">' + tile(createdP.length, 'nowych spraw') + tile(closedP.filter(t => t.status === 'done').length, 'zrobionych', 'green') +
+      tile(closedP.filter(t => t.status === 'cancelled').length, 'zamkniętych bez realizacji') + tile(avgDays(closedP), 'dni średnio do realizacji') + '</div>';
+    // pytania
     const allQs = [];
     all.forEach(t => (t.history || []).forEach(x => { if (x.q) allQs.push({ t: t, h: x }); }));
-    const qOpen = allQs.filter(x => !x.h.a), qDone = allQs.filter(x => x.h.a && x.h.a.t > weekAgo).sort((a, b) => b.h.a.t - a.h.a.t);
-    const qRow = x => '<tr><td><b>' + esc(x.t.patient) + '</b><div class="hint">' + esc(type(x.t).label) + '</div></td><td>' + esc(x.h.who) + (x.h.to ? ' → ' + esc(x.h.to) : '') + '<div class="hint">' + fmt(x.h.t) + '</div></td><td>' + esc(x.h.text.replace(/^❓\s*/, '')) + '</td><td>' +
+    const qOpen = allQs.filter(x => !x.h.a), qDone = allQs.filter(x => x.h.a && inP(x.h.a.t)).sort((a, b) => b.h.a.t - a.h.a.t);
+    const qRow = x => '<tr><td><b>' + esc(x.t.patient) + '</b><div class="hint">' + esc(type(x.t).label) + '</div></td><td>' + esc(x.h.who) + (x.h.to ? ' → ' + esc(x.h.to) : '') + '<div class="hint">' + fmt(x.h.t) + '</div></td><td>' + esc(String(x.h.text).replace(/^❓\s*/, '')) + '</td><td>' +
       (x.h.a ? '✅ <b>' + esc(x.h.a.who) + '</b>: ' + esc(x.h.a.text) + '<div class="hint">' + fmt(x.h.a.t) + ' · po ' + dur(x.h.a.t - x.h.t) + '</div>' : '<span style="color:var(--red)">czeka ' + ago(x.h.t) + '</span>') + '</td></tr>';
     h += '<h2>❓ Pytania i odpowiedzi</h2>' + (qOpen.length + qDone.length
       ? '<div class="tablewrap"><table><tr><th>Sprawa</th><th>Kto pyta</th><th>Pytanie</th><th>Odpowiedź</th></tr>' + qOpen.concat(qDone).map(qRow).join('') + '</table></div>'
-      : '<div class="empty">Brak pytań. Pytanie zadasz przyciskiem „❓ Pytanie” na dowolnej karcie.</div>');
-    const wk = inbox().filter(i => i.receivedAt > weekAgo && i.status !== 'log'); // rejestr połączeń nie liczy się do czasu reakcji
-    const react = list => { const d = list.filter(i => i.status !== 'new' && i.handledAt); return d.length ? Math.round(d.reduce((s, i) => s + (i.handledAt - i.receivedAt), 0) / d.length / 6e4) + ' min' : '—'; };
-    const ph = inbox().filter(i => i.receivedAt > weekAgo && PHONE_SRC.indexOf(i.source) >= 0);
+      : '<div class="empty">Brak pytań w tym okresie.</div>');
+    // telefony
+    const ph = ib.filter(i => inP(i.receivedAt) && PHONE_SRC.indexOf(i.source) >= 0);
     const phBy = k => ph.filter(i => i.source === k);
     const back = phBy('call').filter(i => /oddzwoniono|dodzwonił/i.test(i.note || ''));
+    const counts = x => x.tags || (x.status === 'done' && x.taskId && x.handledBy && !/Automat/.test(x.handledBy));
+    const described = c => c.tags || ib.some(x => x !== c && counts(x) && CONTACT_SRC.indexOf(x.source) >= 0 && x.phone && x.phone === c.phone && Math.abs(x.receivedAt - c.receivedAt) < 12 * H);
+    const noDesc = ph.filter(i => isTalk(i) && !described(i));
     const tagCnt = {};
-    inbox().filter(i => i.receivedAt > weekAgo && i.tags).forEach(i => String(i.tags).split(',').map(x => x.trim()).filter(Boolean).forEach(t => { tagCnt[t] = (tagCnt[t] || 0) + 1; }));
-    h += '<h2>📞 Telefony i SMS (7 dni)</h2><div class="tiles">' + tile(phBy('call_in').length, 'rozmów przychodzących') + tile(phBy('call_out').length, 'wychodzących') +
+    ib.filter(i => inP(i.receivedAt) && i.tags).forEach(i => String(i.tags).split(',').map(x => x.trim()).filter(Boolean).forEach(t => { tagCnt[t] = (tagCnt[t] || 0) + 1; }));
+    h += '<h2>📞 Telefony i SMS' + lbl + '</h2><div class="tiles">' + tile(phBy('call_in').length, 'rozmów przychodzących') + tile(phBy('call_out').length, 'wychodzących') +
       tile(phBy('call').length, 'nieodebranych (oddzwoniono: ' + back.length + ')', phBy('call').length > back.length ? 'red' : 'green') + tile(phBy('sms').length, 'SMS') +
-      tile(ph.filter(i => isTalk(i) && !i.tags).length, 'rozmów bez opisu', ph.some(i => isTalk(i) && !i.tags) ? 'red' : 'green') + '</div>' +
+      tile(noDesc.length, 'rozmów bez opisu', noDesc.length ? 'red' : 'green') + '</div>' +
       (Object.keys(tagCnt).length ? '<div class="tablewrap" style="margin-top:10px"><table><tr><th>Powód / wynik rozmowy</th><th>Ile razy</th></tr>' +
         Object.keys(tagCnt).sort((a, b) => tagCnt[b] - tagCnt[a]).map(k => '<tr><td>' + esc(k) + '</td><td>' + tagCnt[k] + '</td></tr>').join('') + '</table></div>' : '');
-    h += '<h2>📥 Skrzynka (7 dni)</h2><div class="tiles">' + tile(wk.length, 'wiadomości') +
-      tile(newInbox().length, 'czeka na obsługę', newInbox().some(isLate) ? 'red' : 'green') + tile(react(wk), 'średni czas reakcji') + '</div>' +
+    // skrzynka
+    const wk = ib.filter(i => inP(i.receivedAt) && i.status !== 'log');
+    const react = list => { const d = list.filter(i => i.status !== 'new' && i.handledAt); return d.length ? Math.round(d.reduce((s, i) => s + (i.handledAt - i.receivedAt), 0) / d.length / 6e4) + ' min' : '—'; };
+    h += '<h2>📥 Skrzynka' + lbl + '</h2><div class="tiles">' + tile(wk.length, 'wiadomości') + tile(wk.filter(i => i.status !== 'new').length, 'obsłużonych', 'green') + tile(react(wk), 'średni czas reakcji') + '</div>' +
       '<div class="tablewrap" style="margin-top:10px"><table><tr><th>Źródło</th><th>Wiadomości</th><th>Obsłużone</th><th>Zrobiono sprawę</th><th>Śr. reakcja</th></tr>' +
       Object.keys(SRC).map(k => { const l = wk.filter(i => i.source === k); return l.length ? '<tr><td>' + SRC[k][0] + ' ' + SRC[k][1] + '</td><td>' + l.length + '</td><td>' + l.filter(i => i.status !== 'new').length + '</td><td>' + l.filter(i => i.taskId).length + '</td><td>' + react(l) + '</td></tr>' : ''; }).join('') +
       '</table></div>';
-    h += '<h2>Według typów</h2><div class="tablewrap"><table><tr><th>Typ</th><th>Otwarte</th><th>Zaległe</th><th>Zrobione (30 dni)</th><th>Zamknięte bez realizacji</th><th>Śr. dni</th></tr>' +
+    // typy
+    h += '<h2>Według typów' + lbl + '</h2><div class="tablewrap"><table><tr><th>Typ</th><th>Nowe</th><th>Zrobione</th><th>Zamknięte bez realizacji</th><th>Otwarte teraz</th><th>Zaległe teraz</th><th>Śr. dni</th></tr>' +
       Object.keys(cfg().types).map(k => {
-        const a = all.filter(t => t.type === k);
-        return '<tr><td>' + cfg().types[k].icon + ' ' + esc(cfg().types[k].label) + '</td><td>' + a.filter(t => t.status === 'open').length + '</td><td>' +
-          a.filter(t => urgency(t) === 'overdue').length + '</td><td>' + a.filter(t => t.status === 'done').length + '</td><td>' +
-          a.filter(t => t.status === 'cancelled').length + '</td><td>' + avgDays(a) + '</td></tr>';
+        const c = closedP.filter(t => t.type === k), o = open.filter(t => t.type === k);
+        return '<tr><td>' + cfg().types[k].icon + ' ' + esc(cfg().types[k].label) + '</td><td>' + createdP.filter(t => t.type === k).length + '</td><td>' +
+          c.filter(t => t.status === 'done').length + '</td><td>' + c.filter(t => t.status === 'cancelled').length + '</td><td>' + o.length + '</td><td>' +
+          o.filter(t => urgency(t) === 'overdue').length + '</td><td>' + avgDays(c) + '</td></tr>';
       }).join('') + '</table></div>';
+    // ludzie
     const people = {};
+    const P0 = n => (people[n] = people[n] || { actions: 0, created: 0, closed: 0, calls: 0, nags: 0, described: 0, inbox: 0 });
     all.forEach(t => (t.history || []).forEach(x => {
-      if (x.t < weekAgo || !x.who) return;
-      const p = people[x.who] = people[x.who] || { actions: 0, created: 0, closed: 0, calls: 0, nags: 0 };
-      p.actions++;
-      if (x.text.indexOf('🆕') === 0) p.created++;
-      if (x.text.indexOf('📵') === 0) p.calls++;
-      if (x.text.indexOf('🔔') === 0) p.nags++;
+      if (!inP(x.t) || !x.who) return;
+      const p = P0(x.who); p.actions++;
+      if (String(x.text).indexOf('🆕') === 0) p.created++;
+      if (String(x.text).indexOf('📵') === 0) p.calls++;
+      if (String(x.text).indexOf('🔔') === 0) p.nags++;
     }));
-    closedWeek.forEach(t => { if (people[t.updatedBy]) people[t.updatedBy].closed++; });
-    h += '<h2>Kto co robił w ostatnich 7 dniach</h2><div class="tablewrap"><table><tr><th>Kto</th><th>Działań</th><th>Utworzono</th><th>Zamknięto</th><th>Nieodebranych telefonów</th><th>Przypomnień lekarzom</th></tr>' +
-      (Object.keys(people).length ? Object.keys(people).map(n => { const p = people[n]; return '<tr><td>' + esc(n) + '</td><td>' + p.actions + '</td><td>' + p.created + '</td><td>' + p.closed + '</td><td>' + p.calls + '</td><td>' + p.nags + '</td></tr>'; }).join('')
-        : '<tr><td colspan="6" class="hint">Brak danych</td></tr>') + '</table></div>';
+    closedP.forEach(t => { if (t.updatedBy) P0(t.updatedBy).closed++; });
+    ib.filter(i => i.handledBy && !/Automat/.test(i.handledBy) && inP(i.handledAt)).forEach(i => { const p = P0(i.handledBy); if (i.tags) p.described++; else p.inbox++; });
+    h += '<h2>Kto co robił' + lbl + '</h2><div class="tablewrap"><table><tr><th>Kto</th><th>Działań w sprawach</th><th>Utworzono</th><th>Zamknięto</th><th>Opisanych rozmów / wiadomości</th><th>Obsłużonych w skrzynce</th><th>Nieodebrane telefony</th><th>Przypomnień lekarzom</th></tr>' +
+      (Object.keys(people).length ? Object.keys(people).map(n => { const p = people[n]; return '<tr><td>' + esc(n) + '</td><td>' + p.actions + '</td><td>' + p.created + '</td><td>' + p.closed + '</td><td>' + p.described + '</td><td>' + p.inbox + '</td><td>' + p.calls + '</td><td>' + p.nags + '</td></tr>'; }).join('')
+        : '<tr><td colspan="8" class="hint">Brak danych</td></tr>') + '</table></div>';
+    return h + statsTail(open, stale);
+  }
+  function statsTail(open, stale) {
+    let h = '';
     const docs = {};
     open.filter(t => type(t).stages[t.stage].nag && t.doctor).forEach(t => { (docs[t.doctor] = docs[t.doctor] || []).push(t); });
-    h += '<h2>👨‍⚕️ Czekamy na odpowiedź lekarzy</h2>' + (Object.keys(docs).length
+    h += '<h2>👨‍⚕️ Czekamy na odpowiedź lekarzy (teraz)</h2>' + (Object.keys(docs).length
       ? '<div class="tablewrap"><table><tr><th>Lekarz</th><th>Pacjenci</th><th>Najdłużej czekamy</th></tr>' + Object.keys(docs).map(d =>
         '<tr><td>' + esc(d) + '</td><td>' + docs[d].map(t => esc(t.patient)).join(', ') + '</td><td>' + ago(Math.min.apply(null, docs[d].map(t => t.updatedAt))) + '</td></tr>').join('') + '</table></div>'
       : '<div class="empty">Żaden lekarz nie zalega z odpowiedzią 👍</div>');
@@ -1212,6 +1274,7 @@
 
     bindActions($('#app'));
     bindDebts();
+    if (S.tab === 'stats' && !S.q) bindStats();
     $('#app').querySelectorAll('[data-iact]').forEach(b => b.onclick = () => {
       const i = inbox().find(x => x.id === b.dataset.id); if (i) inboxAction(b.dataset.iact, i);
     });
@@ -1239,7 +1302,7 @@
 
   $('#tabs').addEventListener('click', e => {
     const b = e.target.closest('[data-tab]'); if (!b) return;
-    S.tab = b.dataset.tab; S.q = ''; $('#q').value = ''; render();
+    S.tab = b.dataset.tab; S.q = ''; $('#q').value = ''; if (S.tab === 'stats') S.stats = null; render();
   });
   $('#q').addEventListener('input', e => { S.q = e.target.value.trim(); render(); });
   $('#me').addEventListener('change', e => {

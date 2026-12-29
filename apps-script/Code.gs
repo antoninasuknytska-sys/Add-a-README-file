@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-12-29.2';
+const APP_VERSION = '2026-12-29.3';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';
@@ -285,7 +285,9 @@ function getData() {
   const monthAgo = Date.now() - 30 * 864e5;
   const tasks = readTasks_().filter(t => t.status === 'open' || (t.closedAt || 0) > monthAgo);
   const twoWeeks = Date.now() - 14 * 864e5;
-  const inbox = readInbox_().filter(i => i.status !== 'dup').filter(i => i.status === 'new' || (i.receivedAt || 0) > twoWeeks || (i.status === 'log' && !i.tags));
+  // Nie dociągamy starych „nieopisanych” rozmów: opis mógł być przy innej rozmowie z tym numerem (starszej niż 14 dni),
+  // której tablica już nie widzi — wtedy stare rozmowy wracały jako „bez opisu”. Pełne liczby są w statystykach (getStatsData).
+  const inbox = readInbox_().filter(i => i.status !== 'dup').filter(i => i.status === 'new' || (i.receivedAt || 0) > twoWeeks);
   return {
     now: Date.now(),
     config: {
@@ -353,6 +355,19 @@ function saveInbox(payload) {
     lock.releaseLock();
   }
   return getData();
+}
+
+/**
+ * Statystyki za dowolny okres. p = {from, to} (ms). Zwraca sprawy, które w tym okresie istniały,
+ * i wpisy skrzynki z tego okresu (bez treści — tylko to, co potrzebne do liczenia).
+ */
+function getStatsData(p) {
+  const from = Number(p && p.from) || 0, to = Number(p && p.to) || Date.now();
+  const tasks = readTasks_().filter(t => (t.createdAt || 0) <= to && (t.status === 'open' || (t.closedAt || 0) >= from));
+  const inbox = readInbox_().filter(i => i.status !== 'dup' && i.receivedAt >= from - 12 * 36e5 && i.receivedAt <= to + 12 * 36e5)
+    .map(i => ({ id: i.id, source: i.source, status: i.status, tags: i.tags || '', receivedAt: i.receivedAt, handledAt: i.handledAt,
+      handledBy: i.handledBy || '', taskId: i.taskId || '', note: /oddzwoniono|dodzwoni/i.test(i.note || '') ? i.note : '', phone: digits_(i.phone).slice(-9) }));
+  return { from: from, to: to, tasks: tasks, inbox: inbox };
 }
 
 /** Dodaj nadawcę do listy ignorowanych (inboxIgnore) i zamknij element. payload = {email, item} */
@@ -1342,7 +1357,10 @@ function phoneReportHtml_(inbox, tbl) {
   const back = missed.filter(i => /oddzwoniono|dodzwonił/i.test(i.note || ''));
   const backMin = back.filter(i => i.handledAt).map(i => (i.handledAt - i.receivedAt) / 6e4);
   const talks = by('call_in').concat(by('call_out'));
-  const noDesc = talks.filter(i => !i.tags).length;
+  // rozmowa jest opisana także wtedy, gdy opis (albo sprawa) jest przy innej rozmowie / SMS-ie z tym numerem w ciągu 12 godz.
+  const counts = x => x.tags || (x.status === 'done' && x.taskId && x.handledBy && x.handledBy !== BOT);
+  const noDesc = talks.filter(i => !i.tags && !(last9_(i).length === 9 && inbox.some(x => x !== i && counts(x) && last9_(x) === last9_(i) &&
+    Math.abs(x.receivedAt - i.receivedAt) < 12 * 36e5))).length;
   const tags = {}, who = {};
   inbox.filter(i => i.tags).forEach(i => {
     String(i.tags).split(',').map(x => x.trim()).filter(Boolean).forEach(t => { tags[t] = (tags[t] || 0) + 1; });
