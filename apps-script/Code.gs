@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-12-29.3';
+const APP_VERSION = '2026-12-30.1';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';
@@ -357,6 +357,31 @@ function saveInbox(payload) {
   return getData();
 }
 
+/** „Na zmianie”: kto i od kiedy siedzi przy tablicy (arkusz „Dyżury”) — do przypisania telefonów osobom w statystykach. */
+function logDuty(p) {
+  const who = String(p && p.who || '').trim();
+  if (!who) return {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureSheet_(SpreadsheetApp.getActive(), 'Dyżury', ['Od kiedy', 'Kto']);
+    const n = sh.getLastRow();
+    const last = n > 1 ? sh.getRange(n, 1, 1, 2).getValues()[0] : null;
+    const lastAt = last ? (last[0] instanceof Date ? last[0].getTime() : Number(last[0])) : 0;
+    // ta sama osoba tego samego dnia — bez nowego wpisu
+    if (last && last[1] === who && new Date(lastAt).toDateString() === new Date().toDateString()) return {};
+    sh.appendRow([new Date(), who]);
+  } finally { lock.releaseLock(); }
+  return {};
+}
+function readDuty_(from, to) {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Dyżury');
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues()
+    .map(r => ({ t: r[0] instanceof Date ? r[0].getTime() : Number(r[0]), who: String(r[1] || '') }))
+    .filter(x => x.t && x.who && x.t >= from && x.t <= to);
+}
+
 /**
  * Statystyki za dowolny okres. p = {from, to} (ms). Zwraca sprawy, które w tym okresie istniały,
  * i wpisy skrzynki z tego okresu (bez treści — tylko to, co potrzebne do liczenia).
@@ -366,8 +391,10 @@ function getStatsData(p) {
   const tasks = readTasks_().filter(t => (t.createdAt || 0) <= to && (t.status === 'open' || (t.closedAt || 0) >= from));
   const inbox = readInbox_().filter(i => i.status !== 'dup' && i.receivedAt >= from - 12 * 36e5 && i.receivedAt <= to + 12 * 36e5)
     .map(i => ({ id: i.id, source: i.source, status: i.status, tags: i.tags || '', receivedAt: i.receivedAt, handledAt: i.handledAt,
-      handledBy: i.handledBy || '', taskId: i.taskId || '', note: /oddzwoniono|dodzwoni/i.test(i.note || '') ? i.note : '', phone: digits_(i.phone).slice(-9) }));
-  return { from: from, to: to, tasks: tasks, inbox: inbox };
+      handledBy: i.handledBy || '', taskId: i.taskId || '', note: /oddzwoniono|dodzwoni|^Opisane razem z:/i.test(i.note || '') ? i.note : '', phone: digits_(i.phone).slice(-9) }));
+  const shifts = readShifts_().filter(x => x.acceptedBy && x.acceptedAt >= from - 864e5 && x.acceptedAt <= to)
+    .map(x => ({ t: x.acceptedAt, who: x.acceptedBy }));
+  return { from: from, to: to, tasks: tasks, inbox: inbox, duty: readDuty_(from - 864e5, to).concat(shifts) };
 }
 
 /** Dodaj nadawcę do listy ignorowanych (inboxIgnore) i zamknij element. payload = {email, item} */
@@ -1362,7 +1389,7 @@ function phoneReportHtml_(inbox, tbl) {
   const noDesc = talks.filter(i => !i.tags && !(last9_(i).length === 9 && inbox.some(x => x !== i && counts(x) && last9_(x) === last9_(i) &&
     Math.abs(x.receivedAt - i.receivedAt) < 12 * 36e5))).length;
   const tags = {}, who = {};
-  inbox.filter(i => i.tags).forEach(i => {
+  inbox.filter(i => i.tags && !/^Opisane razem z:/.test(i.note || '')).forEach(i => {
     String(i.tags).split(',').map(x => x.trim()).filter(Boolean).forEach(t => { tags[t] = (tags[t] || 0) + 1; });
     if (i.handledBy && i.handledBy !== BOT) who[i.handledBy] = (who[i.handledBy] || 0) + 1;
   });
