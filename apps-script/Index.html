@@ -126,7 +126,7 @@
 (function () {
   const H = 36e5;
   const BOT_NAME = '🤖 Automat';
-  const UI_VERSION = '2026-12-30.1'; // ta sama musi być w Kod.gs
+  const UI_VERSION = '2026-12-30.2'; // ta sama musi być w Kod.gs
   const S = { data: null, tab: 'now', q: '', busy: false, modalOpen: false };
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1227,9 +1227,13 @@
       if (i.source === 'call') { p.missed++; if (/oddzwoniono|dodzwonił/i.test(i.note || '') || i.tags || (i.status === 'done')) p.missedOk++; }
       else if (isTalk(i)) p.talks++;
     });
-    ib.filter(i => i.handledBy && !/Automat/.test(i.handledBy) && inP(i.handledAt) && !sib(i)).forEach(i => { const p = P0(i.handledBy); if (i.tags) p.described++; else p.inbox++; });
+    ib.filter(i => i.handledBy && !/Automat/.test(i.handledBy) && inP(i.handledAt) && !sib(i)).forEach(i => {
+      const p = P0(i.handledBy);
+      if (i.tags) p.described++; else p.inbox++;
+      if (/nie odebra|nie dodzwoni/i.test(i.tags || '')) p.calls++; // powód „Nie odebrał” zaznaczony przy opisie rozmowy
+    });
     delete people[BOT_NAME];
-    h += '<h2>Kto co robił' + lbl + '</h2><div class="tablewrap"><table><tr><th>Kto</th><th>Rozmów na zmianie</th><th>Nieodebranych na zmianie</th><th>w tym oddzwoniono / obsłużono</th><th>Opisanych rozmów / wiadomości</th><th>Obsłużonych w skrzynce</th><th>Działań w sprawach</th><th>Utworzono spraw</th><th>Zamknięto spraw</th><th>Pacjent nie odebrał (próby w sprawach)</th><th>Przypomnień lekarzom</th></tr>' +
+    h += '<h2>Kto co robił' + lbl + '</h2><div class="tablewrap"><table><tr><th>Kto</th><th>Rozmów na zmianie</th><th>Nieodebranych na zmianie</th><th>w tym oddzwoniono / obsłużono</th><th>Opisanych rozmów / wiadomości</th><th>Obsłużonych w skrzynce</th><th>Działań w sprawach</th><th>Utworzono spraw</th><th>Zamknięto spraw</th><th>Pacjent nie odebrał (opis rozmowy + próby w sprawach)</th><th>Przypomnień lekarzom</th></tr>' +
       (Object.keys(people).length ? Object.keys(people).map(n => { const p = people[n]; return '<tr><td>' + esc(n) + '</td><td>' + p.talks + '</td><td' + (p.missed > p.missedOk ? ' style="color:var(--red)"' : '') + '>' + p.missed + '</td><td>' + p.missedOk + '</td><td>' + p.described + '</td><td>' + p.inbox + '</td><td>' + p.actions + '</td><td>' + p.created + '</td><td>' + p.closed + '</td><td>' + p.calls + '</td><td>' + p.nags + '</td></tr>'; }).join('')
         : '<tr><td colspan="11" class="hint">Brak danych</td></tr>') + '</table></div>' +
       '<p class="hint">Telefony przypisujemy osobie, która była wybrana w „Na zmianie” (albo przejęła zmianę) tego dnia przed telefonem; gdy brak takiego wpisu — osobie, która najbliżej tej godziny coś robiła na tablicy.' +
