@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-12-30.2';
+const APP_VERSION = '2026-12-30.3';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';

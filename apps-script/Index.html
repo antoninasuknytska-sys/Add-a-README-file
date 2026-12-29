@@ -78,6 +78,7 @@
   .modal-bg { position: fixed; inset: 0; background: rgba(20,25,35,.45); display: flex; align-items: flex-start; justify-content: center; padding: 30px 12px; overflow-y: auto; z-index: 20; }
   .modal { background: #fff; border-radius: 14px; width: 100%; max-width: 620px; padding: 18px 18px 14px; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
   .modal h3 { margin: 0 0 6px; font-size: 18px; }
+  .nextopts label { display: block; font-weight: normal; margin: 4px 0; }
   .modal .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
   .types { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
   .types label { margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--ink); font-size: 14px; cursor: pointer; }
@@ -126,7 +127,7 @@
 (function () {
   const H = 36e5;
   const BOT_NAME = '🤖 Automat';
-  const UI_VERSION = '2026-12-30.2'; // ta sama musi być w Kod.gs
+  const UI_VERSION = '2026-12-30.3'; // ta sama musi być w Kod.gs
   const S = { data: null, tab: 'now', q: '', busy: false, modalOpen: false };
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -719,7 +720,6 @@
     return S.data._undesc;
   }
   const tagChips = i => i.tags ? String(i.tags).split(',').map(x => x.trim()).filter(Boolean).map(t => '<span class="chip tag">' + esc(t) + '</span>').join(' ') : '';
-  const REMIND_TAGS = /oddzwoni|zastanowi/i;
 
   /** Opisz rozmowę / wiadomość: powody (kilka naraz), notatka, opcjonalnie przypomnienie = sprawa. */
   async function describeDialog(i) {
@@ -734,15 +734,19 @@
         '<label>Powód / wynik rozmowy — zaznacz wszystko, co pasuje</label><div class="tags">' +
         cfg().callTags.map(t => '<label><input type="checkbox" name="tag" value="' + esc(t) + '"' + (cur.indexOf(t) >= 0 ? ' checked' : '') + '>' + esc(t) + '</label>').join('') + '</div>' +
         '<label>Notatka (o czym rozmawiano)</label><textarea name="note" placeholder="np. pyta o implant, cena 4500 zł za drogo, porówna z inną kliniką">' + esc(dsrc.tags ? String(dsrc.note || '').replace(/\s*·?\s*(Oddzwoniono|Pacjent dodzwonił)[^·]*$/i, '') : '') + '</textarea>' +
-        (m ? '<div class="match">🔗 Pacjent ma otwartą sprawę: <b>' + esc(m.patient) + '</b> — ' + esc(type(m).label) + '. Opis zapisze się też w historii tej sprawy.</div>' : '') +
-        '<label style="margin-top:14px"><input type="checkbox" name="remind" value="1" style="width:auto;margin-right:6px">📅 Przypomnij ' + (m ? '(ustaw nowy termin w sprawie)' : '(utwórz sprawę „Nowe zapytanie”)') + '</label>' +
-        duePicker(tomorrowAt(10))
+        (m ? '<div class="match">🔗 Pacjent ma otwartą sprawę: <b>' + esc(m.patient) + '</b> — ' + esc(type(m).label) + '</div>' : '') +
+        '<label style="margin-top:14px">Co dalej? (zaznacz tylko, jeśli trzeba)</label><div class="nextopts">' +
+        '<label><input type="radio" name="next" value="none" checked style="width:auto;margin-right:6px">Nic więcej — tylko opis</label>' +
+        (m ? '<label><input type="radio" name="next" value="attach" style="width:auto;margin-right:6px">🔗 Dodaj opis do sprawy „' + esc(m.patient) + '” (i ustaw nowy termin)</label>' : '') +
+        '<label><input type="radio" name="next" value="create" style="width:auto;margin-right:6px">➕ Utwórz nową sprawę: <select name="ntype" style="width:auto;display:inline-block;margin-left:6px">' +
+          Object.keys(cfg().types).map(k => '<option value="' + k + '"' + (k === 'lead' ? ' selected' : '') + '>' + cfg().types[k].icon + ' ' + esc(cfg().types[k].label) + '</option>').join('') + '</select></label>' +
+        '</div><div class="nextdue" style="display:none">' + duePicker(tomorrowAt(10)) + '</div>'
     });
     const form = $('#modalRoot form');
-    const remind = form.querySelector('[name=remind]');
-    form.querySelectorAll('[name=tag]').forEach(c => c.addEventListener('change', () => {
-      if (c.checked && REMIND_TAGS.test(c.value)) remind.checked = true;
-    }));
+    // termin pokazujemy dopiero, gdy recepcja wybierze „Dodaj do sprawy” albo „Utwórz sprawę”
+    const syncNext = () => { const v = (form.querySelector('[name=next]:checked') || {}).value; form.querySelector('.nextdue').style.display = v && v !== 'none' ? '' : 'none'; };
+    form.querySelectorAll('[name=next]').forEach(x => x.addEventListener('change', syncNext));
+    form.querySelector('[name=ntype]').addEventListener('change', () => { form.querySelector('[name=next][value=create]').checked = true; syncNext(); });
     const r = await p;
     if (!r) return;
     const tags = Array.prototype.slice.call(form.querySelectorAll('[name=tag]:checked')).map(c => c.value);
@@ -751,15 +755,17 @@
     const line = '🏷 ' + src(i)[1] + ' (' + fmt(i.receivedAt) + '): ' + tags.join(', ') + (r.note.trim() ? ' — ' + r.note.trim() : '');
     const due = r.due ? new Date(r.due).getTime() : tomorrowAt(10);
     let task = null;
-    if (m) {
+    const next = r.next || 'none';
+    if (m && next === 'attach') {
       task = clone(m);
       log(task, line);
-      if (r.remind) { task.dueAt = due; log(task, '📅 Przypomnienie: ' + fmt(due)); }
+      task.dueAt = due; log(task, '📅 Przypomnienie: ' + fmt(due));
       item.taskId = task.id;
-    } else if (r.remind) {
-      const thinking = tags.some(t => /zastanowi/i.test(t));
+    } else if (next === 'create') {
+      const nt = cfg().types[r.ntype] ? r.ntype : 'lead';
+      const thinking = nt === 'lead' && tags.some(t => /zastanowi/i.test(t));
       task = {
-        id: newId(), createdAt: now(), createdBy: me(), type: 'lead', patient: item.name || i.phone || 'Nieznany', phone: i.phone || '',
+        id: newId(), createdAt: now(), createdBy: me(), type: nt, patient: item.name || i.phone || 'Nieznany', phone: i.phone || '',
         channel: src(i)[2], doctor: '', purpose: src(i)[1] + ': ' + tags.join(', ') + (r.note.trim() ? ' — ' + r.note.trim() : ''),
         stage: thinking ? 2 : 0, dueAt: due, status: 'open', updatedAt: now(), updatedBy: me(), closedAt: '', source: 'manual',
         history: [{ t: now(), who: me(), text: '🆕 Utworzono z rozmowy: ' + line }]
@@ -770,7 +776,7 @@
       .map(a => { if (!a.base.name) return a; a.item.name = a.base.name; return a; });
     const payload = { item: item, base: i, also: also };
     if (task) payload.task = task;
-    call('saveInbox', payload, (task && !m ? 'Zapisano + przypomnienie ' + fmt(due) : 'Zapisano') + (also.length ? ' (zamknięto też ' + also.length + ' inne od tej osoby)' : ''));
+    call('saveInbox', payload, (next === 'create' ? 'Zapisano + nowa sprawa, termin ' + fmt(due) : next === 'attach' ? 'Zapisano w sprawie, termin ' + fmt(due) : 'Zapisano') + (also.length ? ' (zamknięto też ' + also.length + ' inne od tej osoby)' : ''));
   }
 
   function viewInbox() {
