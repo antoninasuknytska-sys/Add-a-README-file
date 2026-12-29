@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-11-25.1';
+const APP_VERSION = '2026-12-29.1';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';
@@ -197,6 +197,7 @@ const DEFAULT_SETTINGS = [
   ['callTags', 'Umówiony / zapisał się, Zastanowi się, Oddzwonić, Za drogo, Szuka NFZ, Pomyłka (inna klinika), Pytanie o cenę, Promocja / akcja, Zmiana lub odwołanie wizyty, Pytanie o wizytę / wynik, Nie odebrał, Firma / dostawca / reklama, Inne',
     'Powody i wyniki rozmów do zaznaczania przy telefonach i SMS (po przecinku). Można dopisywać własne'],
   ['inboxAlertMinutes', '30', 'Po ilu minutach nieobsłużona wiadomość w skrzynce robi się czerwona'],
+  ['describeDays', '3', 'Ile dni rozmowa czeka w „Rozmowy do opisania” (starsze znikają z listy, w statystykach zostają jako „bez opisu”)'],
   ['ktMaxAgeDays', '3', 'Maile Diagdent starsze niż tyle dni nie tworzą spraw (i są zamykane przez „🧹 Porządki”)'],
   ['ktEmailQuery', '"Portal Lekarza" "Nowe badanie"', 'Zapytanie Gmail dla maili Diagdent o gotowej tomografii. Puste = automatyzacja wyłączona']
 ];
@@ -307,6 +308,7 @@ function getData() {
         return { okAt: Number(pr.getProperty('mailOkAt')) || 0, errAt: Number(pr.getProperty('lastErrorAt')) || 0, err: pr.getProperty('lastError') || '' };
       })(),
       inboxAlertMinutes: Number(s.inboxAlertMinutes) || 30,
+      describeDays: Number(s.describeDays) || 3,
       callTags: String(s.callTags || DEFAULT_SETTINGS.filter(r => r[0] === 'callTags')[0][1]).split(',').map(x => x.trim()).filter(Boolean)
     },
     tasks: tasks,
@@ -894,6 +896,13 @@ function classifyRaw_(msg, boxes, ignore) {
   // Booksy: „Anna Kowalska: nowa rezerwacja piątek, 27 listopada 2026 16:15”
   if (fromL.indexOf('booksy') >= 0 || /booksy/i.test(flat)) {
     it.source = 'booksy';
+    // opinie / recenzje i inne powiadomienia Booksy dla firmy — informacja, nie pacjent do obsłużenia
+    if (/recenzj|opini|ocen[aęy]|review/i.test(subjL)) {
+      it.kind = 'Booksy: nowa opinia o gabinecie';
+      it.name = (raw.match(/(?:[Kk]lient|[Aa]utor|[Oo]d)\s*:?\s*([A-ZĄĆĘŁŃÓŚŹŻ][^\n,]{2,40})/) || [])[1] || 'Booksy — opinia';
+      it.text = flat.slice(0, 500);
+      return it;
+    }
     it.name = subject.indexOf(':') > 0 ? subject.split(':')[0].trim() : displayName_(from);
     const when = subject.split(':').slice(1).join(':').replace(/^\s*(nowa\s+)?\S*\s*/i, '').trim();
     const pending = /oczekuje na potwierdzenie/i.test(flat);
@@ -1020,7 +1029,16 @@ function displayName_(from) {
 }
 
 function findPhone_(text) {
-  const m = String(text).match(/(\+48[\s-]?)?\b\d{3}[\s-]?\d{3}[\s-]?\d{3}\b/);
+  // bez linków, adresów e-mail i długich numerów (ID rezerwacji / firmy w Booksy, numery zamówień)
+  const t = String(text).replace(/(https?:\/\/|www\.)\S+/gi, ' ').replace(/\S+@\S+/g, ' ')
+    .replace(/\b(id|nr rezerwacji|numer rezerwacji|rezerwacja nr|nip|regon|krs|kod)\s*[:#]?\s*\d+/gi, ' ');
+  const re = /(\+48[\s-]?)?(?<![\d\/=#-])\d{3}[\s-]?\d{3}[\s-]?\d{3}(?![\d\/])/;
+  // najpierw numer z opisem („tel.”, „telefon”, „nr tel”) albo z +48, dopiero potem dowolny 9-cyfrowy
+  const lab = t.match(new RegExp('(?:tel\\.?|telefon\\S*|numer telefonu|nr tel\\.?|kom\\.?)\\s*:?\\s*(' + re.source + ')', 'i'));
+  if (lab) return lab[1].trim();
+  const plus = t.match(/\+48[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{3}(?!\d)/);
+  if (plus) return plus[0].trim();
+  const m = t.match(re);
   return m ? m[0].trim() : '';
 }
 

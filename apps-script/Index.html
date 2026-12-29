@@ -125,7 +125,7 @@
 <script>
 (function () {
   const H = 36e5;
-  const UI_VERSION = '2026-11-25.1'; // ta sama musi być w Kod.gs
+  const UI_VERSION = '2026-12-29.1'; // ta sama musi być w Kod.gs
   const S = { data: null, tab: 'now', q: '', busy: false, modalOpen: false };
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -538,9 +538,29 @@
   const isLate = i => i.status === 'new' && now() - i.receivedAt > cfg().inboxAlertMinutes * 6e4;
   const normName = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length >= 3);
   /** Otwarta sprawa tego samego pacjenta: po ostatnich 9 cyfrach telefonu albo po imieniu i nazwisku. */
+  /** Numery, które pojawiają się przy różnych osobach (np. numer z maila Booksy, a nie pacjenta) — nie łączymy po nich. */
+  function sharedPhones() {
+    if (S.data._shared) return S.data._shared;
+    const names = {}, out = {};
+    inbox().filter(x => PHONE_SRC.indexOf(x.source) < 0).map(x => [x.phone, x.name]).concat(S.data.tasks.map(t => [t.phone, t.patient]))
+      .forEach(([ph, nm]) => {
+        const p = digits(ph).slice(-9), n = normName(nm).sort().join(' ');
+        if (p.length !== 9 || !n) return;
+        (names[p] = names[p] || {})[n] = 1;
+      });
+    Object.keys(names).forEach(p => { if (Object.keys(names[p]).length >= 2) out[p] = 1; });
+    S.data._shared = out;
+    return out;
+  }
   function matchTask(i) {
     const open = openTasks(), p9 = digits(i.phone).slice(-9);
-    if (p9.length === 9) { const t = open.find(x => digits(x.phone).slice(-9) === p9); if (t) return t; }
+    const nm = normName(i.name);
+    if (p9.length === 9 && !(sharedPhones()[p9] && PHONE_SRC.indexOf(i.source) < 0)) {
+      const t = open.find(x => digits(x.phone).slice(-9) === p9 &&
+        // przy mailach z imieniem: numer musi pasować do tej samej osoby (wspólna część imienia/nazwiska)
+        (PHONE_SRC.indexOf(i.source) >= 0 || nm.length < 2 || normName(x.patient).length < 2 || normName(x.patient).some(w => nm.indexOf(w) >= 0)));
+      if (t) return t;
+    }
     const n = normName(i.name);
     if (n.length < 2) return null;
     return open.find(x => { const pt = normName(x.patient); return pt.length >= 2 && pt.every(w => n.indexOf(w) >= 0); }) || null;
@@ -670,7 +690,21 @@
     if (!d || d === c || (callPairs().all[c.id] || []).indexOf(d) >= 0) return '';
     return '<div class="hint">✓ opisane przy: ' + esc(src(d)[1].toLowerCase()) + ' ' + hhmm(d.receivedAt) + '</div>';
   }
-  const undescribed = () => inbox().filter(i => isTalk(i) && !descOf(i)).sort((a, b) => a.receivedAt - b.receivedAt);
+  /** Rozmowy do opisania: tylko z ostatnich dni (ustawienie describeDays) i jeden wiersz na numer w ciągu 12 godz.
+   *  (opis jednej rozmowy z numerem wystarcza dla pozostałych). */
+  function undescribed() {
+    if (S.data._undesc) return S.data._undesc;
+    const from = now() - (cfg().describeDays || 3) * 24 * H;
+    const list = inbox().filter(i => isTalk(i) && i.receivedAt >= from && !descOf(i)).sort((a, b) => b.receivedAt - a.receivedAt);
+    const kept = [];
+    list.forEach(i => {
+      const n = last9(i);
+      if (n.length === 9 && kept.some(k => last9(k) === n && Math.abs(k.receivedAt - i.receivedAt) < 12 * H)) return;
+      kept.push(i);
+    });
+    S.data._undesc = kept.reverse();
+    return S.data._undesc;
+  }
   const tagChips = i => i.tags ? String(i.tags).split(',').map(x => x.trim()).filter(Boolean).map(t => '<span class="chip tag">' + esc(t) + '</span>').join(' ') : '';
   const REMIND_TAGS = /oddzwoni|zastanowi/i;
 
