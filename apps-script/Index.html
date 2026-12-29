@@ -125,7 +125,7 @@
 <script>
 (function () {
   const H = 36e5;
-  const UI_VERSION = '2026-12-29.1'; // ta sama musi być w Kod.gs
+  const UI_VERSION = '2026-12-29.2'; // ta sama musi być w Kod.gs
   const S = { data: null, tab: 'now', q: '', busy: false, modalOpen: false };
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -598,6 +598,15 @@
   function handled(i, note, taskId) {
     return Object.assign({}, i, { status: i.status === 'log' ? 'log' : 'done', handledBy: me(), handledAt: now(), note: note || '', taskId: taskId || i.taskId || '' });
   }
+  /** Pozostałe NIEOBSŁUŻONE wiadomości i telefony od tej samej osoby (ten sam numer, ±24 godz.) — zamykamy je razem,
+   *  żeby nie trzeba było opisywać dwa razy (np. nieodebrane + SMS + rozmowa). */
+  function siblings(i, note, taskId, extra) {
+    const n = last9(i);
+    if (n.length !== 9) return [];
+    return inbox().filter(x => x.id !== i.id && x.status === 'new' && CONTACT_SRC.indexOf(x.source) >= 0 && last9(x) === n &&
+      Math.abs(x.receivedAt - i.receivedAt) < 24 * H)
+      .map(x => ({ item: Object.assign(handled(x, note, taskId), extra || {}), base: x }));
+  }
   const inboxFacts = i => [i.when, i.service, i.doctor ? 'do: ' + i.doctor : ''].filter(Boolean).join(' · ');
   function inboxLine(i) {
     const f = inboxFacts(i);
@@ -624,7 +633,7 @@
       const t = clone(m);
       log(t, inboxLine(i));
       t.dueAt = Math.min(t.dueAt || 9e15, now() + 30 * 6e4);
-      call('saveInbox', { item: handled(i, 'Dodano do sprawy', t.id), base: i, task: t }, 'Dodano do sprawy — jest w zakładce „Teraz”');
+      call('saveInbox', { item: handled(i, 'Dodano do sprawy', t.id), base: i, task: t, also: siblings(i, 'Dodano do sprawy (razem z: ' + src(i)[1].toLowerCase() + ' ' + hhmm(i.receivedAt) + ')', t.id) }, 'Dodano do sprawy — jest w zakładce „Teraz”');
     }
     if (act === 'create') {
       const cancel = /odwoła/i.test(i.kind || ''), wt = i.source === 'wetransfer', f = inboxFacts(i);
@@ -636,7 +645,7 @@
           (i.text ? ': ' + i.text.slice(0, 400) : '') + (i.email ? ' (' + i.email + ')' : '')
       }, t => {
         t.history.push({ t: now() + 1, who: me(), text: inboxLine(i) });
-        call('saveInbox', { item: handled(i, 'Utworzono sprawę', t.id), base: i, task: t }, 'Sprawa utworzona');
+        call('saveInbox', { item: handled(i, 'Utworzono sprawę', t.id), base: i, task: t, also: siblings(i, 'Utworzono sprawę (razem z: ' + src(i)[1].toLowerCase() + ' ' + hhmm(i.receivedAt) + ')', t.id) }, 'Sprawa utworzona');
       });
     }
     if (act === 'ignore') {
@@ -682,7 +691,9 @@
     // jedna opisana rozmowa z tym numerem (±12 godz.) wystarcza dla pozostałych telefonów z tego numeru
     const n = last9(c);
     if (n.length !== 9) return null;
-    return inbox().filter(x => x !== c && x.tags && PHONE_SRC.indexOf(x.source) >= 0 && last9(x) === n && Math.abs(x.receivedAt - c.receivedAt) < 12 * H)
+    // liczy się też SMS / mail / formularz z tym numerem opisany albo dodany do sprawy przez recepcję
+    const counts = x => x.tags || (x.status === 'done' && x.taskId && x.handledBy && !/Automat/.test(x.handledBy));
+    return inbox().filter(x => x !== c && counts(x) && CONTACT_SRC.indexOf(x.source) >= 0 && last9(x) === n && Math.abs(x.receivedAt - c.receivedAt) < 12 * H)
       .sort((a, b) => Math.abs(a.receivedAt - c.receivedAt) - Math.abs(b.receivedAt - c.receivedAt))[0] || null;
   }
   /** Gdy opis pochodzi z innej rozmowy z tym numerem — krótka adnotacja, przy której. */
@@ -753,7 +764,11 @@
       };
       item.taskId = task.id;
     }
-    call('saveInbox', task ? { item: item, base: i, task: task } : { item: item, base: i }, task && !m ? 'Zapisano + przypomnienie ' + fmt(due) : 'Zapisano');
+    const also = siblings(i, 'Opisane razem z: ' + src(i)[1].toLowerCase() + ' ' + hhmm(i.receivedAt) + (r.note.trim() ? ' — ' + r.note.trim() : ''), item.taskId, { tags: item.tags, name: item.name || '' })
+      .map(a => { if (!a.base.name) return a; a.item.name = a.base.name; return a; });
+    const payload = { item: item, base: i, also: also };
+    if (task) payload.task = task;
+    call('saveInbox', payload, (task && !m ? 'Zapisano + przypomnienie ' + fmt(due) : 'Zapisano') + (also.length ? ' (zamknięto też ' + also.length + ' inne od tej osoby)' : ''));
   }
 
   function viewInbox() {

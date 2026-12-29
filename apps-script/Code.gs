@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-12-29.1';
+const APP_VERSION = '2026-12-29.2';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';
@@ -347,6 +347,8 @@ function saveInbox(payload) {
     const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_INBOX);
     ensureHeaders_(sh, INBOX_HEADERS);
     writeInboxRow_(sh, payload.item, payload.base);
+    // inne nieobsłużone wiadomości / telefony od tej samej osoby — zamykane jednym opisem
+    (payload.also || []).forEach(a => { if (a && a.item) writeInboxRow_(sh, a.item, a.base); });
   } finally {
     lock.releaseLock();
   }

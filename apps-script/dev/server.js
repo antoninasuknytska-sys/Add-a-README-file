@@ -69,6 +69,7 @@ module.exports = ctx;
 if (require.main === module) {
   require('./seed')(ctx);
   require('./sample-mails')(ctx);
+  if (process.env.DEV_EXTRA) require(process.env.DEV_EXTRA)(ctx); // dodatkowe dane do testów
   ctx.checkMail();
   const shim = `<script>window.google={script:{run:(function mk(ok,fail){return new Proxy({},{get(_,k){if(k==='withSuccessHandler')return f=>mk(f,fail);if(k==='withFailureHandler')return f=>mk(ok,f);return a=>fetch('/api/'+k,{method:'POST',body:JSON.stringify(a===undefined?null:a)}).then(r=>r.json()).then(j=>j&&j.error?fail&&fail(new Error(j.error)):ok&&ok(j))}})})()}};</script>`;
   http.createServer((req, res) => {
