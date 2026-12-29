@@ -19,6 +19,7 @@ files.forEach(f => {
   }
 });
 try { log.push('Należności: ' + ctx.listaNaleznosci_() + ' pozycji'); } catch (e) { log.push('❌ Należności: ' + e.message); }
+try { log.push('Koszty z Felgdent bez faktury: ' + ctx.sprawdzKosztyFelgdent_() + ' pozycji'); } catch (e) { log.push('❌ Koszty bez faktury: ' + e.message); }
 const out = {};
 Object.keys(sheets).forEach(n => { out[n] = sheets[n].data; });
 fs.writeFileSync(outPath, JSON.stringify({ sheets: out, log }));

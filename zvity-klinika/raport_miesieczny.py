@@ -5,7 +5,7 @@ Użycie:
 
 --poprzedni  raport z poprzedniego miesiąca: z niego przechodzą ustawienia (lekarze, %, reguły, kategorie)
              i dane historyczne (porównanie z poprzednim miesiącem, arkusz «Rok»). Pierwszy raz: można pominąć.
-Wynik: Raport_kliniki_RRRR-MM.xlsx (cały skoroszyt), Raport_kliniki_RRRR-MM.pdf (Raport + Należności), log importu.
+Wynik: Raport_kliniki_RRRR-MM.xlsx (cały skoroszyt), Raport_kliniki_RRRR-MM.pdf (Raport + Należności + Koszty bez faktury), log importu.
 Dane klientów nie trafiają do repozytorium — wszystko powstaje w folderze --wyjscie.
 """
 import argparse, datetime, glob, json, os, shutil, subprocess, sys, tempfile
@@ -112,7 +112,7 @@ def _merge_rows(src, dst, cols, first_row, last_row, key):
 def copy_settings(old, wb):
     """Ustawienia użytkownika z poprzedniego raportu → nowy szablon (odporne na zmiany szablonu)."""
     o, n = old['Довідники'], wb['Довідники']
-    for rng in ('A4:D20', 'F4:F15', 'H4:H13', 'J4:K19', 'M4:O15'):
+    for rng in ('A4:D20', 'F4:F15', 'H4:H13', 'J4:K19', 'M4:O15', 'Z4:AB13'):
         _copy_range(o, n, rng)
     _merge_rows(o, n, ['Q', 'R'], 4, 63, key=lambda v: _norm(v[0]))
     _merge_rows(old['Правила банку'], wb['Правила банку'], ['A', 'B', 'C'], 4, 303, key=lambda v: (_norm(v[0]), _norm(v[1]), _norm(v[2])))
@@ -219,7 +219,7 @@ def render_pdf(path_xlsx, out_pdf):
     copy = os.path.join(tmp, os.path.basename(out_pdf).replace('.pdf', '.xlsx'))
     wb = load_workbook(path_xlsx)
     for ws in wb.worksheets:
-        if ws.title not in ('Raport', 'Należności'):
+        if ws.title not in ('Raport', 'Należności', 'Koszty bez faktury'):
             ws.sheet_state = 'hidden'
             ws.print_area = None
     wb.active = wb.sheetnames.index('Raport')

@@ -49,7 +49,7 @@ PLAIN = {
     "− Персонал погодинно (асистентки, рецепція)": "− Personel godzinowy (asystentki, recepcja)",
     "− Матеріали": "− Materiały", "− Приміщення": "− Lokal", "− Обладнання": "− Sprzęt", "− Маркетинг": "− Marketing",
     "− Адміністрування": "− Administracja", "− Фінансові витрати": "− Koszty finansowe", "− Податки і ZUS": "− Podatki i ZUS",
-    "− Власник (виплата собі)": "− Właściciel (wypłata dla siebie)",
+    "− Власник (виплата собі)": "− Właściciel: wydatki prywatne i wypłaty",
     "− Не розподілено (⚠ без категорії)": "− Nieprzypisane (⚠ bez kategorii)",
     "Усього витрат": "Koszty razem", "ЧИСТИЙ ПРИБУТОК": "ZYSK NETTO",
     "4. ХТО З ЛІКАРІВ ВИГІДНИЙ (крісел лише 2 → головне: прибуток клініки за годину крісла)":
@@ -130,6 +130,24 @@ PLAIN = {
     "Маржа на аксесуарах": "Marża na akcesoriach", "Частка в загальній виручці": "Udział w całym przychodzie",
     "Аксесуари = послуги з позначкою «akcesoria» на аркуші «Послуги». Закупівля — фактури з категорією «Akcesoria do sprzedaży (zakup)».":
         "Akcesoria = pozycje oznaczone «akcesoria» w arkuszu «Послуги». Zakup = faktury z kategorią «Akcesoria do sprzedaży (zakup)».",
+    "Витрати з Felgdent без фактури": "Koszty z Felgdent bez faktury",
+    "13. КОНТРОЛЬ ВИПЛАТ ЛІКАРЯМ: ФАКТУРА З РЕЄСТРУ vs РОЗРАХУНОК ЗА %": "13. KONTROLA WYNAGRODZEŃ LEKARZY: FAKTURA Z REJESTRU vs WYLICZENIE WG %",
+    "Фактура (реєстр)": "Faktura (rejestr)", "За % від візитів": "Wg % od wizyt", "Різниця": "Różnica", "Примітка": "Uwagi",
+    "У звіті (розділи 3 і 4) береться фактура лікаря з реєстру; якщо її немає — розрахунок за % з «Довідників». Назву лікаря в реєстрі (FIRMA) вказують у «Довідниках», колонка B.":
+        "W raporcie (sekcje 3 i 4) liczy się faktura lekarza z rejestru; gdy jej brak — wyliczenie wg % ze słownika. Nazwę lekarza w rejestrze (FIRMA) wpisuje się w «Довідники», kolumna B.",
+    "14. ПРИВАТНІ ВИТРАТИ ВЛАСНИКА І ФАКТУРИ, ОПЛАЧЕНІ ВЛАСНИКОМ": "14. WYDATKI PRYWATNE WŁAŚCICIELA I FAKTURY OPŁACONE PRZEZ SZEFA",
+    "Кількість": "Liczba",
+    "Приватні витрати, оплачені з рахунку фірми": "Wydatki prywatne opłacone z konta firmy",
+    "Виплати власнику": "Wypłaty dla właściciela", "Разом: гроші власника з фірми": "Razem: pieniądze właściciela z firmy",
+    "Фактури на фірму, оплачені власником приватно (без впливу на звіт)": "Faktury na firmę opłacone prywatnie przez szefa (bez wpływu na raport)",
+    "Приватні витрати й виплати власнику віднімаються в P&L (рядок «Власник»). Фактури, оплачені власником приватно, не впливають ні на P&L, ні на рух грошей — фірма цих грошей не витрачала. Списки — на аркуші «Фактури» (фільтр за категорією).":
+        "Wydatki prywatne i wypłaty właściciela odejmuje się w P&L (wiersz «Właściciel»). Faktury opłacone prywatnie przez szefa nie wpływają ani na P&L, ani na przepływy — firma tych pieniędzy nie wydała. Listy — w arkuszu «Фактури» (filtr wg kategorii).",
+    "15. ВИТРАТИ З FELGDENT vs ФАКТУРИ В РЕЄСТРІ (за постачальником)": "15. KOSZTY Z FELGDENT vs FAKTURY W REJESTRZE (wg dostawcy)",
+    "Постачальник": "Dostawca", "Витрати у Felgdent": "Koszty w Felgdent", "Фактури в реєстрі": "Faktury w rejestrze",
+    "Усі витрати з Felgdent за місяць": "Wszystkie koszty z Felgdent w miesiącu",
+    "Чистий прибуток з урахуванням бракуючих фактур (оцінка)": "Zysk netto po doliczeniu brakujących faktur (szacunek)",
+    "Червоне: у Felgdent записано більше витрат цього постачальника, ніж є фактур у реєстрі — бракує фактур (або вони прийдуть наступного місяця). Постачальників і ключові слова задають у «Довідниках» (колонки Z–AB). Окремі витрати без фактури — аркуш «Koszty bez faktury».":
+        "Czerwone: w Felgdent wpisano więcej kosztów tego dostawcy niż jest faktur w rejestrze — brakuje faktur (albo przyjdą w następnym miesiącu). Dostawców i słowa kluczowe ustawia się w «Довідники» (kolumny Z–AB). Pojedyncze koszty bez faktury — arkusz «Koszty bez faktury».",
     "до мин. міс.": "do poprz. mies.",
     # Рік
     "ДИНАМІКА ЗА РІК": "DYNAMIKA ROCZNA", "Рік:": "Rok:", "Разом / сер.": "Razem / śr.",

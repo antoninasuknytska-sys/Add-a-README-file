@@ -215,13 +215,14 @@ cats = [("Materiały i narzędzia (zakupy)", "Матеріали"),
         ("Księgowość", "Адміністрування"), ("Oprogramowanie (Felgdent i in.)", "Адміністрування"), ("Telefon / internet", "Адміністрування"),
         ("Ubezpieczenie OC / mienia", "Адміністрування"), ("Szkolenia", "Адміністрування"), ("Biuro i drobne", "Адміністрування"),
         ("Prowizje (terminal, PayU, Mediraty, bank)", "Фінансові витрати"), ("Opłaty bankowe", "Фінансові витрати"), ("Kredyty / odsetki", "Фінансові витрати"),
-        ("Podatki (PIT/CIT, VAT)", "Податки і ZUS"), ("ZUS", "Податки і ZUS"), ("Wypłata właściciela", "Власник (виплата собі)"), ("Akcesoria do sprzedaży (zakup)", "Матеріали"),
+        ("Podatki (PIT/CIT, VAT)", "Податки і ZUS"), ("ZUS", "Податки і ZUS"), ("Wypłata właściciela", "Власник (виплата собі)"), ("Wydatki prywatne (opłacone z firmy)", "Власник (виплата собі)"),
+        ("Faktura na firmę – płacił szef prywatnie", "Не рахувати: płacił szef"), ("Akcesoria do sprzedaży (zakup)", "Матеріали"),
         ("Technik / laboratorium (koszt z Felgdent)", "Не рахувати: Felgdent"), ("Inne koszty gabinetu (Felgdent)", "Не рахувати: Felgdent"),
         ("Laboratorium – płatność (звірка)", "Лабораторія (технік)"),
         ("Implanty / preparaty – płatność (звірка)", "Спецпрепарати / імпланти"),
         ("Wynagrodzenie lekarza / higienistki (faktura)", "Лікарі і гігієністки"),
         ("Wynagrodzenia personelu", "Персонал погодинно"),
-        ("Samochód (paliwo, ładowanie)", "Адміністрування"), ("Ochrona / monitoring", "Адміністрування"),
+        ("Samochód (leasing, paliwo, ładowanie)", "Адміністрування"), ("Ochrona / monitoring", "Адміністрування"),
         ("Wysyłki / kurier", "Адміністрування"),
         ("Pożyczka właściciela (wpływ / spłata)", "Не рахувати: перекази"),
         ("Koszty z Felgdent (kontrola)", "Не рахувати: Felgdent"),
@@ -240,6 +241,11 @@ dv["Q2"].font = font(italic=True, size=8, color="666666")
 header(dv, 3, ["Статус візиту"], 20)
 for i, s in enumerate(["Виконано", "Неявка", "Скасовано"]): dv.cell(row=4 + i, column=20, value=s).border = BOX
 header(dv, 3, ["Так/Ні"], 22); dv["V4"] = "Так"; dv["V5"] = "Ні"
+header(dv, 3, ["Dostawca (kontrola kosztów Felgdent)", "Słowo w opisie Felgdent", "Słowo w nazwie firmy w rejestrze"], 26)
+for i in range(10):
+    for j in range(3):
+        c = dv.cell(row=4 + i, column=26 + j); c.fill = INP; c.border = BOX; c.font = font(color="0000FF")
+dv.column_dimensions["Z"].width = 26; dv.column_dimensions["AA"].width = 18; dv.column_dimensions["AB"].width = 22
 header(dv, 3, ["Тип операції банку"], 24)
 for i, s in enumerate(["витрата", "надходження", "будь-яка"]): dv.cell(row=4 + i, column=24, value=s).border = BOX
 widths(dv, {"A": 22, "B": 13, "C": 18, "D": 26, "E": 3, "F": 16, "G": 3, "H": 22, "I": 3, "J": 22, "K": 32, "L": 3,
@@ -254,8 +260,8 @@ RULES = [
     ("POZYCZKA", "будь-яка", "Pożyczka właściciela (wpływ / spłata)"),
     ("FISERV", "витрата", "Prowizje (terminal, PayU, Mediraty, bank)"), ("POLCARD", "витрата", "Prowizje (terminal, PayU, Mediraty, bank)"),
     ("ZNANYLEK", "витрата", "ZnanyLekarz"), ("PLAY", "витрата", "Telefon / internet"),
-    ("POLENERGIA", "витрата", "Samochód (paliwo, ładowanie)"), ("GREENWAY", "витрата", "Samochód (paliwo, ładowanie)"),
-    ("ORLEN", "витрата", "Samochód (paliwo, ładowanie)"),
+    ("POLENERGIA", "витрата", "Samochód (leasing, paliwo, ładowanie)"), ("GREENWAY", "витрата", "Samochód (leasing, paliwo, ładowanie)"),
+    ("ORLEN", "витрата", "Samochód (leasing, paliwo, ładowanie)"),
     ("FREEDOM", "витрата", "Laboratorium – płatność (звірка)"), ("TECHNIK", "витрата", "Laboratorium – płatność (звірка)"),
     ("DENTAL TREE", "витрата", "Materiały i narzędzia (zakupy)"), ("MIWO DENT", "витрата", "Materiały i narzędzia (zakupy)"),
     ("BIOGENTECH", "витрата", "Materiały i narzędzia (zakupy)"), ("AMEXMED", "витрата", "Materiały i narzędzia (zakupy)"),
@@ -625,6 +631,19 @@ for i in range(2, 3001):
 cf_rules(nal, "H2:H3000", None, 'AND(ISNUMBER($H2),$H2<=30)', 'AND(ISNUMBER($H2),$H2>30)')
 nal.print_area = "A1:K3000"; nal.page_setup.orientation = "landscape"; nal.page_setup.fitToWidth = 1; nal.page_setup.fitToHeight = 0
 nal.sheet_properties.pageSetUpPr.fitToPage = True; nal.sheet_properties.tabColor = "1F4E5A"
+
+# Koszty bez faktury — витрати з Felgdent, для яких скрипт не знайшов фактури в реєстрі
+kbf = wb.create_sheet("Koszty bez faktury")
+header(kbf, 1, ["Data", "Miesiąc", "Opis (Felgdent)", "Kwota, zł", "Dodane przez / lekarz", "Metoda płatności"])
+widths(kbf, {"A": 12, "B": 10, "C": 60, "D": 12, "E": 26, "F": 16, "H": 70}); kbf.freeze_panes = "A2"
+kbf["H1"] = ("Koszty wpisane w Felgdent (zakładka «Koszty»), dla których nie znaleziono faktury w rejestrze (ta sama kwota w ciągu ±45 dni "
+             "albo numer faktury w opisie). Na każdy koszt powinna być faktura — proszę dopisać ją do rejestru albo wyjaśnić.")
+kbf["H1"].font = font(italic=True, color="444444"); kbf["H1"].alignment = Alignment(wrap_text=True)
+for i in range(2, 2001):
+    kbf.cell(row=i, column=1).number_format = DATE; kbf.cell(row=i, column=2).number_format = MON; kbf.cell(row=i, column=4).number_format = ZL2
+kbf.sheet_properties.tabColor = "1F4E5A"
+kbf.print_area = "A1:F2000"; kbf.page_setup.orientation = "landscape"; kbf.page_setup.fitToWidth = 1; kbf.page_setup.fitToHeight = 0
+kbf.sheet_properties.pageSetUpPr.fitToPage = True
 
 # Wpłaty z Felgdent (довідково)
 wpf = wb.create_sheet("Wpłaty Felgdent")
@@ -1183,7 +1202,13 @@ put(db, f"E{rr}", "Борги пацієнтів (неоплачені візи�
 put(db, f"F{rr}", f'=SUMPRODUCT(({VB}={M})*({VM}={OK})*({VS}<>"")*({VI}>{VS}))', NUM, align="center")
 put(db, f"G{rr}", f'=SUMIFS({VI},{VB},{M},{VM},{OK},{VS},"<>")-SUMIFS({VS},{VB},{M},{VM},{OK})', ZL)
 cf_rules(db, f"E{rr}:G{rr}", f"$G{rr}<=0", f"$G{rr}>0", None)
-BKE = max(rEnd + 1, FA0 + 4)
+rr = FA0 + 5
+KBF_B, KBF_D = "'Koszty bez faktury'!$B$2:$B$2000", "'Koszty bez faktury'!$D$2:$D$2000"
+put(db, f"E{rr}", "Витрати з Felgdent без фактури", bold=True)
+put(db, f"F{rr}", f"=COUNTIFS({KBF_B},{M})", NUM, align="center")
+put(db, f"G{rr}", f"=SUMIFS({KBF_D},{KBF_B},{M})", ZL)
+cf_rules(db, f"E{rr}:G{rr}", f"$F{rr}=0", None, f"$F{rr}>0")
+BKE = max(rEnd + 1, FA0 + 5)
 
 # 9. Підказки
 HI0 = BKE + 3
@@ -1316,7 +1341,69 @@ for i, (lbl, fn, fmt) in enumerate(acc):
 cf_rules(db, f"B{S12+4}:C{S12+4}", f"B{S12+4}>0", None, f"B{S12+4}<0")
 db[f"A{S12+7}"] = "Аксесуари = послуги з позначкою «akcesoria» на аркуші «Послуги». Закупівля — фактури з категорією «Akcesoria do sprzedaży (zakup)»."
 db[f"A{S12+7}"].font = font(italic=True, size=8, color="666666")
-db.print_area = f"A1:M{S12+8}"
+S13 = S12 + 10
+section(db, S13 - 1, "13. КОНТРОЛЬ ВИПЛАТ ЛІКАРЯМ: ФАКТУРА З РЕЄСТРУ vs РОЗРАХУНОК ЗА %")
+header(db, S13, ["Лікар / гігієністка", "Фактура (реєстр)", "За % від візитів", "Різниця", "Оцінка", "Примітка"], 1, SUB)
+rcg2, rcm2 = T("recon")
+for i in range(NDOC):
+    r_ = S13 + 1 + i; nm_ = f"$A{r_}"
+    put(db, f"A{r_}", f'=IF({D}A{4+i}="","",{D}A{4+i})', bold=True)
+    put(db, f"B{r_}", f'=IF({nm_}="","",{inv_doc(M, f"{D}B{4+i}")})', ZL)
+    put(db, f"C{r_}", f'=IF({nm_}="","",{payout(M, f",{VF},{nm_}")})', ZL)
+    put(db, f"D{r_}", f'=IF(OR({nm_}="",N(B{r_})=0),"",B{r_}-C{r_})', ZL)
+    put(db, f"E{r_}", f'=IF({nm_}="","",IF(N(B{r_})=0,IF(N(C{r_})=0,"","середньо"),{st_lo(f"IFERROR(ABS(D{r_})/C{r_},1)", rcg2, rcm2)}))', bold=True, align="center")
+    put(db, f"F{r_}", f'=IF({nm_}="","",IF(N(B{r_})=0,IF(N(C{r_})=0,"","немає фактури за цей місяць — у звіті розрахунок за %"),IF(ABS(N(D{r_}))>N(C{r_})*0.5,"фактура, можливо, за інший місяць","")))')
+cf_text(db, f"E{S13+1}:E{S13+NDOC}", f"$E{S13+1}")
+db[f"A{S13+NDOC+1}"] = "У звіті (розділи 3 і 4) береться фактура лікаря з реєстру; якщо її немає — розрахунок за % з «Довідників». Назву лікаря в реєстрі (FIRMA) вказують у «Довідниках», колонка B."
+db[f"A{S13+NDOC+1}"].font = font(italic=True, size=8, color="666666")
+
+S14 = S13 + NDOC + 4
+section(db, S14 - 1, "14. ПРИВАТНІ ВИТРАТИ ВЛАСНИКА І ФАКТУРИ, ОПЛАЧЕНІ ВЛАСНИКОМ")
+header(db, S14, ["Показник", "Кількість", "Цей місяць", "Минулий місяць"], 1, SUB)
+PRIV = '"Wydatki prywatne (opłacone z firmy)"'; WYPL = '"Wypłata właściciela"'; SZEF = '"Faktura na firmę – płacił szef prywatnie"'
+def n_inv(m, c): return f"(COUNTIFS({FL},{m},{FG},{c})+COUNTIFS({EB},{m},{EC},{c}))"
+priv_rows = [("Приватні витрати, оплачені з рахунку фірми", lambda m: n_inv(m, PRIV), lambda m: cat_cost(m, PRIV)),
+             ("Виплати власнику", lambda m: n_inv(m, WYPL), lambda m: cat_cost(m, WYPL)),
+             ("Разом: гроші власника з фірми", None, lambda m: f"{cat_cost(m, PRIV)}+{cat_cost(m, WYPL)}"),
+             ("Фактури на фірму, оплачені власником приватно (без впливу на звіт)", lambda m: n_inv(m, SZEF), lambda m: cat_cost(m, SZEF))]
+for i, (lbl, nf, sf) in enumerate(priv_rows):
+    r_ = S14 + 1 + i
+    tot = lbl.startswith("Разом")
+    put(db, f"A{r_}", lbl, bold=tot, fl=TOT if tot else None).alignment = Alignment(wrap_text=True, vertical="center")
+    put(db, f"B{r_}", f"={nf(M)}" if nf else None, NUM, align="center", fl=TOT if tot else None)
+    put(db, f"C{r_}", f"={sf(M)}", ZL, bold=tot, fl=TOT if tot else None); put(db, f"D{r_}", f"={sf(Pm)}", ZL, fl=TOT if tot else None)
+    db.row_dimensions[r_].height = 26
+db[f"A{S14+5}"] = ("Приватні витрати й виплати власнику віднімаються в P&L (рядок «Власник»). Фактури, оплачені власником приватно, "
+                   "не впливають ні на P&L, ні на рух грошей — фірма цих грошей не витрачала. Списки — на аркуші «Фактури» (фільтр за категорією).")
+db[f"A{S14+5}"].font = font(italic=True, size=8, color="666666")
+S15 = S14 + 8
+section(db, S15 - 1, "15. ВИТРАТИ З FELGDENT vs ФАКТУРИ В РЕЄСТРІ (за постачальником)")
+header(db, S15, ["Постачальник", "Витрати у Felgdent", "Фактури в реєстрі", "Різниця", "Оцінка"], 1, SUB)
+EE = f"{E}$E$2:$E${N}"
+FKC = '"Koszty z Felgdent (kontrola)"'
+for i in range(10):
+    r_ = S15 + 1 + i
+    nm_, kf_, kr_ = f"{D}$Z${4+i}", f"{D}$AA${4+i}", f"{D}$AB${4+i}"
+    put(db, f"A{r_}", f'=IF({nm_}="","",{nm_})', bold=True)
+    put(db, f"B{r_}", f'=IF({nm_}="","",SUMIFS({EF},{EB},{M},{EC},{FKC},{EE},"*"&{kf_}&"*"))', ZL)
+    put(db, f"C{r_}", f'=IF({nm_}="","",SUMIFS({FE},{FL},{M},{FC},"*"&{kr_}&"*"))', ZL)
+    put(db, f"D{r_}", f'=IF({nm_}="","",C{r_}-B{r_})', ZL)
+    put(db, f"E{r_}", f'=IF(OR({nm_}="",AND(N(B{r_})=0,N(C{r_})=0)),"",IF(C{r_}>=B{r_}-0.01,"добре",IF(C{r_}>=B{r_}*0.8,"середньо","погано")))', bold=True, align="center")
+r_ = S15 + 11
+put(db, f"A{r_}", "Усі витрати з Felgdent за місяць", bold=True, fl=TOT)
+put(db, f"B{r_}", f"=SUMIFS({EF},{EB},{M},{EC},{FKC})", ZL, bold=True, fl=TOT)
+put(db, f"C{r_}", f"=SUM(C{S15+1}:C{S15+10})", ZL, bold=True, fl=TOT)
+put(db, f"D{r_}", f'=SUMIF(D{S15+1}:D{S15+10},"<0")', ZL, bold=True, fl=TOT); put(db, f"E{r_}", None, fl=TOT)
+cf_text(db, f"A{S15+1}:E{S15+10}", f"$E{S15+1}")
+r2 = S15 + 12
+put(db, f"A{r2}", "Чистий прибуток з урахуванням бракуючих фактур (оцінка)", bold=True)
+put(db, f"B{r2}", f"=B{NP}+D{S15+11}", ZL, bold=True)
+put(db, f"C{r2}", f'=IFERROR(B{r2}/B{PL0+1},0)', PCT, align="center")
+cf_rules(db, f"A{r2}:C{r2}", None, f"D{S15+11}<0", None)
+db[f"A{S15+13}"] = ("Червоне: у Felgdent записано більше витрат цього постачальника, ніж є фактур у реєстрі — бракує фактур (або вони прийдуть наступного місяця). "
+                    "Постачальників і ключові слова задають у «Довідниках» (колонки Z–AB). Окремі витрати без фактури — аркуш «Koszty bez faktury».")
+db[f"A{S15+12}"].font = font(italic=True, size=8, color="666666")
+db.print_area = f"A1:M{S15+14}"
 db.page_setup.orientation = "portrait"; db.page_setup.paperSize = 9
 db.page_setup.fitToWidth = 1; db.page_setup.fitToHeight = 0
 db.sheet_properties.pageSetUpPr.fitToPage = True
@@ -1543,7 +1630,7 @@ for ws in (wb["Raport"], wb["Rok"]):
 protect(wb["Інструкція"]); protect(wb["Instrukcja"]); protect(wb["Usługi"])
 
 # порядок аркушів
-order = ["Raport", "Należności", "Usługi", "Rok", "Instrukcja", "Інструкція", "Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads",
+order = ["Raport", "Należności", "Koszty bez faktury", "Usługi", "Rok", "Instrukcja", "Інструкція", "Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads",
          "Пацієнти", "Felgdent статуси", "Записи Felgdent", "Wpłaty Felgdent", "Послуги", "Довідники", "Правила банку", "Імпорт-налаштування", "Налаштування", "Журнал імпорту"]
 wb._sheets = [wb[n] for n in order]
 for ws in wb.worksheets:

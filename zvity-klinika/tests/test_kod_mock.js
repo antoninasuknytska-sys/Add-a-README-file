@@ -82,7 +82,7 @@ console.log(ctx.importujArkusze_(rf.file, rf.sheets.map(sh => ({ name: sh.name, 
 const nf = F.slice(F0 + 1, F0 + 6);
 ok(lastRow(F) === F0 + 5, 'register -> 5 invoices');
 ok(nf.find(r => r[2] === 'KRZYSZTOF')[6] === 'Wynagrodzenie lekarza / higienistki (faktura)', 'doctor invoice category');
-ok(nf.find(r => r[2] === 'ANDREZJ TECHNIK')[6] === 'Laboratorium – płatność (звірка)' && nf.find(r => r[2] === 'POLENERGIA')[6] === 'Samochód (paliwo, ładowanie)', 'register categories');
+ok(nf.find(r => r[2] === 'ANDREZJ TECHNIK')[6] === 'Laboratorium – płatność (звірка)' && nf.find(r => r[2] === 'POLENERGIA')[6] === 'Faktura na firmę – płacił szef prywatnie', 'register categories');
 ok(nf.find(r => r[2] === 'ZUS')[1] instanceof Date && nf.find(r => r[2] === 'ZUS')[4] === 3994.14 && nf.find(r => r[2] === 'WYNAJEM TEST')[7] instanceof Date, 'register dates / paid');
 console.log(ctx.importujArkusze_(rf.file, rf.sheets.map(sh => ({ name: sh.name, rows: sh.rows.map(r => r.map(revive)) })), 'AUTO', null));
 ok(lastRow(F) === F0 + 5, 'register re-import without duplicates');

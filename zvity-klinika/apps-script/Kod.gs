@@ -99,7 +99,8 @@ function importujArkusze_(name, sheets, forcedType, month) {
     var res = mapRecords(type, rows, hdr, { statusRules: cfg.statuses, month: sheetMonth || month || null });
     var st = zapisz_(type, res.records, cfg);
     if (type === 'BANK') { przeliczKategorie_(cfg); zestawFaktury_(); }
-    if (type === 'INVOICES') { kategorieFaktur_(cfg); zestawFaktury_(); }
+    if (type === 'INVOICES') { kategorieFaktur_(cfg); zestawFaktury_(); sprawdzKosztyFelgdent_(); }
+    if (type === 'FKOSZTY') sprawdzKosztyFelgdent_();
     if (['ZL', 'BOOKSY', 'PATIENTS', 'FSOURCES'].indexOf(type) >= 0) uzupelnijZrodla_();
     var warn = res.warnings.concat(st.warnings || []);
     dziennik_(label, TYPY[type], st.added, st.updated, res.skipped, warn.join(' | '));
@@ -216,6 +217,8 @@ function zapisz_(type, recs, cfg) {
       .map(function (r) { return norm(r[0]); }).filter(String);
     recs.forEach(function (r) {
       if (!r.category && aliasy.indexOf(norm(r.seller)) >= 0) r.category = 'Wynagrodzenie lekarza / higienistki (faktura)';
+      // «SZEF» у способі оплати: фактура на фірму, але заплатив власник приватно → без впливу на звіт
+      if (!r.category && /(^|[^a-z])(szef|sz)([^a-z]|$)/.test(norm(r.notes))) r.category = 'Faktura na firmę – płacił szef prywatnie';
       if (!r.category) r.category = categorize(r.seller, r.notes, -1, cfg.rules);
       count(f.upsert(r.key, r, ['number', 'date', 'seller', 'nip', 'gross', 'due', 'category', 'paidDate', 'notes'], ['gross', 'due', 'paidDate', 'notes']));
     });
@@ -412,6 +415,43 @@ function listaNaleznosci_() {
   out.sort(function (a, b) { return b[0] - a[0]; });
   sh.getRange(2, 1, 2999, 8).clearContent();
   if (out.length) sh.getRange(2, 1, out.length, 8).setValues(out);
+  return out.length;
+}
+
+/**
+ * Аркуш «Koszty bez faktury»: витрати з Felgdent (категорія «Koszty z Felgdent (kontrola)» на аркуші «Витрати»),
+ * для яких у реєстрі фактур немає відповідника (номер фактури в описі; або та сама сума ±45 днів).
+ */
+function sprawdzKosztyFelgdent_() {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName('Koszty bez faktury');
+  if (!sh) return 0;
+  var e = Tabela_('EXPENSES'), f = Tabela_('INVOICES');
+  var inv = [], used = {}, out = [], DAY = 86400000;
+  for (var j = 0; j < f.rows(); j++) {
+    var d = f.get(j, 'date'), g = Number(f.get(j, 'gross'));
+    if (!(d instanceof Date) || !g) continue;
+    var groups = (String(f.get(j, 'number')).match(/\d{3,}/g) || []).filter(function (x) { return !/^20\d\d$/.test(x); });
+    inv.push({ i: j, date: d, gross: g, num: norm(f.get(j, 'number')).replace(/[^a-z0-9]/g, ''), digits: groups, seller: norm(f.get(j, 'seller')) });
+  }
+  for (var i = 0; i < e.rows(); i++) {
+    if (e.get(i, 'category') !== 'Koszty z Felgdent (kontrola)') continue;
+    var dt = e.get(i, 'date'), amt = Number(e.get(i, 'amount')), desc = String(e.get(i, 'description') || '');
+    if (!(dt instanceof Date)) continue;
+    var flat = norm(desc).replace(/[^a-z0-9]/g, ''), words = norm(desc).split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 4; });
+    var hit = null;
+    inv.forEach(function (x) { if (!hit && !used[x.i] && x.num.length >= 4 && flat.indexOf(x.num) >= 0) hit = x; });
+    var descDigits = desc.match(/\d{3,}/g) || [];   // «JD … 2365/10/2026» ↔ faktura «FS-2365-10-2026»
+    inv.forEach(function (x) { if (!hit && !used[x.i] && x.digits.some(function (g) { return descDigits.indexOf(g) >= 0; }) && Math.abs(x.date - dt) <= 45 * DAY) hit = x; });
+    var near = inv.filter(function (x) { return !used[x.i] && Math.abs(x.gross - amt) <= 0.01 && Math.abs(x.date - dt) <= 45 * DAY; });
+    if (!hit) near.forEach(function (x) { if (!hit && words.some(function (w) { return x.seller.indexOf(w) >= 0; })) hit = x; });
+    if (!hit && near.length === 1) hit = near[0];
+    if (hit) { used[hit.i] = true; continue; }
+    out.push([dt, new Date(dt.getFullYear(), dt.getMonth(), 1), desc.replace(/ — .*$/, ''), amt, e.get(i, 'doctor') || '', e.get(i, 'payment') || '']);
+  }
+  out.sort(function (a, b) { return b[0] - a[0]; });
+  sh.getRange(2, 1, 1999, 6).clearContent();
+  if (out.length) sh.getRange(2, 1, out.length, 6).setValues(out);
   return out.length;
 }
 
