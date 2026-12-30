@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-12-30.3';
+const APP_VERSION = '2026-12-30.4';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';
@@ -210,6 +210,7 @@ function onOpen() {
     .addItem('Sprawdź teraz pocztę (skrzynka + tomografie)', 'checkMail')
     .addItem('Wyślij teraz raport dzienny', 'dailyReport')
     .addItem('🧹 Porządki: zamknij stare tomografie z maili', 'cleanupOldKt')
+    .addItem('🧹 Porządki: zamknij sprawy utworzone z opisu rozmów (nieruszane)', 'cleanupCallTasks')
     .addItem('🔎 Diagnostyka telefonów', 'diagnoseCalls')
     .addItem('Wyślij teraz raport miesięczny (poprzedni miesiąc)', 'monthlyReport')
     .addToUi();
@@ -1194,6 +1195,40 @@ function cleanupOldKt() {
   } finally { lock.releaseLock(); }
   const msg = 'Poprawiono opisy: ' + fixed + '. Zamknięto ' + closed + ' starych spraw tomografii z maili. Zostawiono ' + kept + ' (nowe albo już ruszone przez recepcję). Zamknięte są w „Archiwum” na tablicy.';
   try { SpreadsheetApp.getUi().alert(msg); } catch (e) { Logger.log(msg); }
+  return msg;
+}
+
+/**
+ * Porządki: sprawy „Nowe zapytanie”, które powstały z opisu rozmowy (wcześniej przypomnienie zaznaczało się samo
+ * przy „Oddzwonić” / „Zastanowi się”), i których nikt potem nie ruszał. Zamykamy je jako „bez realizacji” —
+ * są w „Archiwum” i można je przywrócić przyciskiem „♻️ Przywróć do pracy”.
+ */
+function cleanupCallTasks() {
+  const now = Date.now();
+  const isAuto = h => h.who === BOT || /^📅 Przypomnienie/.test(String(h.text)) || /^🆕 Utworzono z rozmowy/.test(String(h.text));
+  const list = readTasks_().filter(t => t.status === 'open' && t.type === 'lead' && (t.history || []).length &&
+    /^🆕 Utworzono z rozmowy/.test(String(t.history[0].text)) && (t.history || []).every(isAuto));
+  let ui = null;
+  try { ui = SpreadsheetApp.getUi(); } catch (e) { /* bez okienek */ }
+  if (!list.length) { const m0 = 'Brak takich spraw — nic do zamknięcia.'; if (ui) ui.alert(m0); return m0; }
+  if (ui) {
+    const names = list.slice(0, 25).map(t => '• ' + t.patient + ' — ' + String(t.purpose || '').slice(0, 60)).join('\n');
+    const ans = ui.alert('Zamknąć ' + list.length + ' spraw z opisu rozmów?',
+      'Sprawy, które powstały z opisu rozmowy i których nikt potem nie ruszał:\n\n' + names + (list.length > 25 ? '\n… i ' + (list.length - 25) + ' więcej' : '') +
+      '\n\nTrafią do „Archiwum” (można je przywrócić).', ui.ButtonSet.YES_NO);
+    if (ans !== ui.Button.YES) return 'Anulowano';
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    list.forEach(t => {
+      t.status = 'cancelled'; t.closedAt = now; t.dueAt = '';
+      t.history.push({ t: now, who: BOT, text: '🧹 Zamknięto porządkowaniem: sprawa utworzona z opisu rozmowy, bez dalszych działań' });
+      upsertTask_(t);
+    });
+  } finally { lock.releaseLock(); }
+  const msg = 'Zamknięto ' + list.length + ' spraw. Są w „Archiwum” na tablicy — w razie potrzeby „♻️ Przywróć do pracy”.';
+  if (ui) ui.alert(msg);
   return msg;
 }
 
