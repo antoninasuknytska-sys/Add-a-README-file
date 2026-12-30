@@ -102,6 +102,10 @@ def przypisz_miesiace(folder):
         path = os.path.join(folder, name)
         if not os.path.isfile(path) or name.startswith(('.', '~$')) or name == USTAWIENIA:
             continue
+        if name.lower().endswith(('.crdownload', '.part', '.tmp', '.download')):
+            continue
+        if time.time() - os.path.getmtime(path) < 20:   # plik jeszcze się zapisuje — weźmiemy go przy następnym sprawdzeniu
+            continue
         pliki.append(path)
     info = {p: miesiace_pliku(p) for p in pliki}
     rejestry = [p for p, (r, _) in info.items() if r == 'rejestr']
@@ -260,6 +264,10 @@ def zaznacz_zmiany(path_xlsx, zmiany, kiedy):
 
 
 # ------------------------------------------------------------------ przetwarzanie
+class PlikOtwarty(Exception):
+    pass
+
+
 class Aplikacja:
     def __init__(self, folder, kopia=None, log=print):
         self.folder = os.path.abspath(folder)
@@ -269,6 +277,8 @@ class Aplikacja:
         self.dane = os.path.join(self.raporty, '.dane')
         self.archiwum = os.path.join(self.raporty, 'archiwum')
         self.stan_path = os.path.join(self.dane, 'stan.json')
+        self.zgloszone = set()
+        self.cicho = False
 
     def stan(self):
         try:
@@ -289,9 +299,13 @@ class Aplikacja:
             utworz_ustawienia(ust)
         po_mies, rejestry, pominiete = przypisz_miesiace(self.folder)
         for p, why in pominiete:
-            self.log(f'Pominięto: {os.path.basename(p)} — {why}')
+            if p not in self.zgloszone:
+                self.zgloszone.add(p)
+                self.log(f'Pominięto: {os.path.basename(p)} — {why}')
         if not po_mies:
-            self.log('W folderze nie ma jeszcze plików z danymi.')
+            if not self.cicho:
+                self.log('W folderze nie ma jeszcze plików z danymi.')
+            self.cicho = True
             return []
         stan = self.stan()
         ust_hash = sha1(ust)
@@ -305,14 +319,20 @@ class Aplikacja:
             xlsx = os.path.join(self.raporty, f'Raport_kliniki_{m}.xlsx')
             potrzebny = wymus or lancuch_zmieniony or stan.get(m, {}).get('fp') != fp or not os.path.exists(xlsx)
             if potrzebny:
-                self.zbuduj_miesiac(m, pliki, stan)
+                self.cicho = False
+                try:
+                    self.zbuduj_miesiac(m, pliki, stan)
+                except PlikOtwarty as e:
+                    self.log(f'   ⚠ {e} — proszę zamknąć ten plik w Excelu; spróbuję ponownie za minutę.')
+                    return zbudowane
                 stan[m] = {'fp': fp, 'pliki': [os.path.basename(p) for p in pliki], 'kiedy': time.strftime('%Y-%m-%d %H:%M')}
                 self.zapisz_stan(stan)
                 zbudowane.append(m)
                 lancuch_zmieniony = True
             prev_fp = fp
-        if not zbudowane:
+        if not zbudowane and not self.cicho:
             self.log('Brak nowych plików — raporty są aktualne.')
+        self.cicho = True
         return zbudowane
 
     def zbuduj_miesiac(self, m, pliki, stan):
@@ -343,6 +363,13 @@ class Aplikacja:
             zaznacz_zmiany(nowy_tmp, zmiany, kiedy)
             self.log(f'   zmian względem poprzedniej wersji: {len(zmiany)} (zaznaczone na fioletowo, arkusz «Zmiany»)')
         # archiwum poprzedniej wersji, nowa wersja na miejsce
+        for src in (xlsx, pdf):
+            if os.path.exists(src):
+                try:
+                    with open(src, 'r+b'):
+                        pass
+                except OSError:
+                    raise PlikOtwarty(f'Plik {os.path.basename(src)} jest otwarty')
         if os.path.exists(xlsx):
             os.makedirs(self.archiwum, exist_ok=True)
             stamp = time.strftime('%Y%m%d-%H%M')
@@ -361,7 +388,10 @@ class Aplikacja:
             try:
                 os.makedirs(self.kopia, exist_ok=True)
                 for src in (xlsx, pdf):
-                    shutil.copy(src, os.path.join(self.kopia, os.path.basename(src)))
+                    try:
+                        shutil.copy(src, os.path.join(self.kopia, os.path.basename(src)))
+                    except PermissionError:
+                        self.log(f'   ⚠ {os.path.basename(src)} jest otwarty w kopii — zamknij go, skopiuję przy następnej zmianie')
                 self.log(f'   kopia: {self.kopia}')
             except OSError as e:
                 self.log(f'   ⚠ nie udało się skopiować do {self.kopia}: {e}')

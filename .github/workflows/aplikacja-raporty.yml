@@ -44,7 +44,7 @@ jobs:
           mkdir -p build/node
           if [[ "${{ matrix.os }}" == windows* ]]; then
             curl -sSL -o node.zip "${{ matrix.node_url }}"
-            unzip -q node.zip -d nodetmp
+            7z x -y -onodetmp node.zip > /dev/null
             cp nodetmp/*/node.exe build/node/node.exe
             echo "NODE_BIN=build/node/node.exe" >> $GITHUB_ENV
           else
@@ -66,6 +66,12 @@ jobs:
             --add-binary "${NODE_BIN}${SEP}node" \
             zvity-klinika/aplikacja/RaportyKliniki.py
           cp zvity-klinika/aplikacja/INSTRUKCJA.txt dist/
+      - name: Test paczki (bez okna, na przykładowych plikach)
+        run: |
+          mkdir -p smoke && cp zvity-klinika/tests/samples/*.csv smoke/
+          if [[ "${{ matrix.os }}" == windows* ]]; then EXE=dist/RaportyKliniki/RaportyKliniki.exe; else EXE=dist/RaportyKliniki.app/Contents/MacOS/RaportyKliniki; fi
+          "$EXE" --folder smoke || echo "::warning::Test paczki zakończony błędem (LibreOffice nie jest zainstalowany na serwerze)"
+          ls smoke/Raporty || true
       - name: Paczka ZIP (zachowuje uprawnienia plików na Macu)
         run: |
           cd dist

@@ -4,6 +4,8 @@ Uruchomienie bez okna (np. do testów):  python RaportyKliniki.py --folder <fold
 """
 import argparse, json, os, queue, subprocess, sys, threading, time, traceback
 
+if sys.stdout is None or sys.stderr is None:   # aplikacja okienkowa na Windows nie ma konsoli
+    sys.stdout = sys.stderr = open(os.devnull, 'w', encoding='utf-8')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rdzen  # noqa: E402
 
@@ -68,7 +70,12 @@ def okno():
 
         def run():
             try:
-                rdzen.Aplikacja(v_folder.get(), v_kopia.get() or None, log).uruchom(wymus)
+                key = (v_folder.get(), v_kopia.get())
+                if praca.get('key') != key:
+                    praca['key'], praca['app'] = key, rdzen.Aplikacja(v_folder.get(), v_kopia.get() or None, log)
+                if wymus:
+                    praca['app'].cicho = False
+                praca['app'].uruchom(wymus)
             except Exception as e:  # noqa: BLE001
                 log('❌ Błąd: ' + str(e))
                 log(traceback.format_exc(limit=3))
