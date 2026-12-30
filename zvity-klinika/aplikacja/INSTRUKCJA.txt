@@ -3,11 +3,14 @@ RAPORTY KLINIKI — INSTRUKCJA
 1. JEDEN RAZ
    a) Zainstaluj bezpłatny LibreOffice: https://www.libreoffice.org/download/
       (aplikacja używa go w tle do przeliczania raportu i tworzenia PDF).
-   b) Rozpakuj paczkę RaportyKliniki w dowolnym miejscu i uruchom:
+   b) Rozpakuj paczkę RaportyKliniki w folderze, który NIE jest na Dysku Google ani w OneDrive,
+      najlepiej C:\RaportyKliniki (aplikacja ma setki plików technicznych — Dysk Google nie powinien ich synchronizować).
+      Uruchom:
       Windows: RaportyKliniki\RaportyKliniki.exe
       Mac: RaportyKliniki.app (za pierwszym razem: prawy klik → Otwórz → Otwórz, bo aplikacja nie jest z App Store).
       Windows może pokazać «System Windows ochronił komputer» → «Więcej informacji» → «Uruchom mimo to».
-   c) W oknie wybierz FOLDER, do którego będziesz zapisywać pliki (np. Dokumenty\Raporty kliniki).
+   c) W oknie wybierz FOLDER, do którego będziesz zapisywać pliki (może być na Dysku Google —
+      aplikacja zapisuje tam tylko raporty PDF i Excel w podfolderze «Raporty»).
    d) Do tego folderu wrzuć plik Ustawienia_kliniki.xlsx (od Claude) albo aplikacja utworzy pusty.
    e) Opcjonalnie: «Kopia raportów» = folder na Dysku Google (Dysk Google dla komputerów) — raporty same pojawią się w Google.
 
