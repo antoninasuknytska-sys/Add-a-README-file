@@ -1,13 +1,28 @@
 """Збирає всі непрочитані повідомлення з різних джерел в одному місці.
 
 Використання:
-    python unread_messages.py            # демо-дані
-    python unread_messages.py --imap     # пошта через IMAP (див. змінні середовища нижче)
+    python unread_messages.py          # усі джерела, для яких задано налаштування
+    python unread_messages.py --demo   # демо-дані, без акаунтів
 
-Для IMAP (наприклад, Gmail) задайте змінні середовища:
-    IMAP_HOST=imap.gmail.com
+Кожне джерело вмикається, коли задано його змінні середовища:
+
+  Gmail (або інша пошта з IMAP):
     IMAP_USER=you@gmail.com
-    IMAP_PASSWORD=<пароль застосунку>
+    IMAP_PASSWORD=<пароль застосунку Google>
+    IMAP_HOST=imap.gmail.com                 (необов'язково, це значення за замовчуванням)
+
+  Telegram (ваш особистий акаунт; потрібно: pip install telethon):
+    TELEGRAM_API_ID=<число з my.telegram.org>
+    TELEGRAM_API_HASH=<рядок з my.telegram.org>
+    Під час першого запуску Telegram попросить номер телефону й код.
+
+  Facebook Messenger та Instagram Direct — лише для сторінки Facebook
+  і пов'язаного бізнес-/автор-акаунта Instagram (Meta не дає доступу
+  до особистих повідомлень):
+    META_PAGE_ID=<ID сторінки>
+    META_PAGE_TOKEN=<токен доступу сторінки>
+
+  WhatsApp: офіційного способу читати повідомлення особистого акаунта немає.
 """
 
 from __future__ import annotations
@@ -15,7 +30,10 @@ from __future__ import annotations
 import argparse
 import email
 import imaplib
+import json
 import os
+import urllib.parse
+import urllib.request
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -57,7 +75,7 @@ def get_all_unread(sources: Iterable[Source]) -> List[Message]:
 # ---------- Джерела ----------
 
 def imap_source(host: str, user: str, password: str, folder: str = "INBOX",
-                label: str = "Пошта") -> Source:
+                label: str = "Gmail") -> Source:
     """Непрочитані листи з будь-якої пошти з IMAP (Gmail, Ukr.net, Outlook...)."""
 
     def _decode(value: str | None) -> str:
@@ -86,6 +104,84 @@ def imap_source(host: str, user: str, password: str, folder: str = "INBOX",
     return fetch
 
 
+def telegram_source(api_id: int, api_hash: str, per_chat_limit: int = 20,
+                    session_file: str = "telegram_unread") -> Source:
+    """Непрочитані повідомлення з чатів, груп і каналів Telegram.
+
+    Повідомлення лише читаються і не позначаються як прочитані.
+    Сесія зберігається у файлі <session_file>.session — тримайте його в таємниці.
+    """
+
+    def fetch() -> List[Message]:
+        try:
+            from telethon.sync import TelegramClient
+        except ImportError:
+            raise RuntimeError("встановіть бібліотеку: pip install telethon") from None
+
+        result = []
+        with TelegramClient(session_file, api_id, api_hash) as client:
+            for dialog in client.iter_dialogs():
+                if dialog.unread_count <= 0 or dialog.archived:
+                    continue
+                limit = min(dialog.unread_count, per_chat_limit)
+                for msg in client.iter_messages(dialog.entity, limit=limit):
+                    text = (msg.message or "").strip() or "(медіа)"
+                    result.append(Message("Telegram", dialog.name, text[:200], msg.date))
+        return result
+
+    fetch.__name__ = "Telegram"
+    return fetch
+
+
+def meta_source(page_id: str, page_token: str, platform: str,
+                api_version: str = "v21.0") -> Source:
+    """Непрочитані розмови сторінки Facebook (platform="messenger")
+    або пов'язаного бізнес-акаунта Instagram (platform="instagram")."""
+    label = "Instagram" if platform == "instagram" else "Facebook"
+
+    def fetch() -> List[Message]:
+        query = urllib.parse.urlencode({
+            "platform": platform,
+            "fields": "unread_count,updated_time,snippet,senders",
+            "access_token": page_token,
+        })
+        url = f"https://graph.facebook.com/{api_version}/{page_id}/conversations?{query}"
+        result = []
+        while url:
+            with urllib.request.urlopen(url, timeout=30) as resp:
+                data = json.load(resp)
+            for conv in data.get("data", []):
+                unread = conv.get("unread_count", 0)
+                if not unread:
+                    continue
+                senders = [s.get("name") or s.get("username") or "?"
+                           for s in conv.get("senders", {}).get("data", [])
+                           if s.get("id") != page_id]
+                received = datetime.strptime(conv["updated_time"], "%Y-%m-%dT%H:%M:%S%z")
+                text = conv.get("snippet") or "(без тексту)"
+                result.append(Message(label, ", ".join(senders) or "?",
+                                      f"{text[:200]}  ({unread} непрочит.)", received))
+            url = data.get("paging", {}).get("next")
+        return result
+
+    fetch.__name__ = label
+    return fetch
+
+
+def sources_from_env(env=os.environ) -> List[Source]:
+    """Вмикає кожне джерело, для якого задано змінні середовища."""
+    sources: List[Source] = []
+    if env.get("IMAP_USER") and env.get("IMAP_PASSWORD"):
+        sources.append(imap_source(env.get("IMAP_HOST", "imap.gmail.com"),
+                                   env["IMAP_USER"], env["IMAP_PASSWORD"]))
+    if env.get("TELEGRAM_API_ID") and env.get("TELEGRAM_API_HASH"):
+        sources.append(telegram_source(int(env["TELEGRAM_API_ID"]), env["TELEGRAM_API_HASH"]))
+    if env.get("META_PAGE_ID") and env.get("META_PAGE_TOKEN"):
+        for platform in ("messenger", "instagram"):
+            sources.append(meta_source(env["META_PAGE_ID"], env["META_PAGE_TOKEN"], platform))
+    return sources
+
+
 def demo_source() -> List[Message]:
     """Приклад даних, щоб побачити, як це виглядає без підключення акаунтів."""
     utc = timezone.utc
@@ -94,7 +190,7 @@ def demo_source() -> List[Message]:
                 datetime(2026, 11, 17, 9, 30, tzinfo=utc)),
         Message("Telegram", "Мама", "Ти сьогодні прийдеш на вечерю?",
                 datetime(2026, 11, 17, 11, 5, tzinfo=utc)),
-        Message("Slack", "Андрій", "Глянь, будь ласка, новий макет",
+        Message("Instagram", "Андрій", "Глянь, будь ласка, нові фото",
                 datetime(2026, 11, 16, 18, 42, tzinfo=utc)),
     ]
 
@@ -113,21 +209,15 @@ def print_unread(messages: List[Message]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Усі непрочитані повідомлення в одному місці")
-    parser.add_argument("--imap", action="store_true", help="читати пошту через IMAP")
+    parser.add_argument("--demo", action="store_true", help="показати демо-дані")
     args = parser.parse_args()
 
-    sources: List[Source] = []
-    if args.imap:
-        try:
-            sources.append(imap_source(os.environ["IMAP_HOST"], os.environ["IMAP_USER"],
-                                       os.environ["IMAP_PASSWORD"]))
-        except KeyError as missing:
-            sys.exit(f"Не задано змінну середовища {missing}")
-    else:
-        sources.append(demo_source)
+    sources = [demo_source] if args.demo else sources_from_env()
+    if not sources:
+        sys.exit("Жодне джерело не налаштовано. Див. опис на початку файлу "
+                 "або запустіть з --demo.")
 
     print_unread(get_all_unread(sources))
-
 
 if __name__ == "__main__":
     main()
