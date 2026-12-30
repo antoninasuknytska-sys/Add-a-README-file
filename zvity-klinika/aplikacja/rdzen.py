@@ -200,7 +200,10 @@ def porownaj(stary_wart, nowy_wart):
                 if isinstance(y, str) and y.startswith('='):
                     continue
                 if not _rowna(x, y):
-                    zmiany.append((name, wb_.cell(r, c).coordinate, str(wb_.cell(r, 1).value or '')[:60], x, y))
+                    label = wb_.cell(r, 1).value
+                    if c >= 6 and isinstance(wb_.cell(r, 5).value, str):   # tabele po prawej stronie raportu (kolumny E…)
+                        label = wb_.cell(r, 5).value
+                    zmiany.append((name, wb_.cell(r, c).coordinate, str(label or '')[:60], x, y))
     for name, key in LISTY.items():
         if name not in a.sheetnames or name not in b.sheetnames:
             continue

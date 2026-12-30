@@ -1,0 +1,34 @@
+RAPORTY KLINIKI — INSTRUKCJA
+
+1. JEDEN RAZ
+   a) Zainstaluj bezpłatny LibreOffice: https://www.libreoffice.org/download/
+      (aplikacja używa go w tle do przeliczania raportu i tworzenia PDF).
+   b) Rozpakuj paczkę RaportyKliniki w dowolnym miejscu i uruchom:
+      Windows: RaportyKliniki\RaportyKliniki.exe
+      Mac: RaportyKliniki.app (za pierwszym razem: prawy klik → Otwórz → Otwórz, bo aplikacja nie jest z App Store).
+      Windows może pokazać «System Windows ochronił komputer» → «Więcej informacji» → «Uruchom mimo to».
+   c) W oknie wybierz FOLDER, do którego będziesz zapisywać pliki (np. Dokumenty\Raporty kliniki).
+   d) Do tego folderu wrzuć plik Ustawienia_kliniki.xlsx (od Claude) albo aplikacja utworzy pusty.
+   e) Opcjonalnie: «Kopia raportów» = folder na Dysku Google (Dysk Google dla komputerów) — raporty same pojawią się w Google.
+
+2. CO MIESIĄC — wrzucaj do folderu (jak leci, nazwy nie mają znaczenia):
+   - z Felgdent (daty: od 1. do ostatniego dnia miesiąca!): Status wizyt oraz wpłat, Koszty i wpłaty w gabinecie,
+     Raport pozyskania pacjenta, Średnia długość wizyty, Raport przesunięć wizyt, Status wizyt
+   - wyciąg z Erste (PDF lub CSV)
+   - tabelę faktur (Excel, arkusze miesięcy np. 112026) — zawsze najnowszą wersję
+   Aplikacja sama rozpozna miesiąc każdego pliku i co minutę sprawdza folder.
+
+3. WYNIKI: folder «Raporty»
+   - Raport_kliniki_RRRR-MM.pdf — raport do czytania i wysłania
+   - Raport_kliniki_RRRR-MM.xlsx — pełny Excel (otwiera się też w Google Arkuszach)
+   - archiwum — poprzednie wersje
+   Gdy dorzucisz poprawiony plik, raport tego miesiąca i następnych przelicza się sam,
+   a zmienione liczby są zaznaczone FIOLETEM (arkusz «Zmiany» mówi: było → jest).
+
+4. USTAWIENIA: plik Ustawienia_kliniki.xlsx w folderze (przycisk «Otwórz ustawienia»)
+   - «Довідники»: lekarze, nazwa w tabeli faktur, %; dostawcy do kontroli kosztów (kolumny Z–AB)
+   - «Правила банку»: słowo w nazwie firmy → kategoria
+   - «Korekty faktur»: faktura za inny miesiąc (kolumna C) lub inna kategoria (kolumna D)
+   Po zapisaniu ustawień raporty przeliczą się same.
+
+Zrzuty ekranu są pomijane — aplikacja czyta tylko pliki Excel, CSV i PDF.

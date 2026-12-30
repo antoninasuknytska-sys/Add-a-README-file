@@ -5,6 +5,7 @@
 | `Zvity_kliniki.xlsx` | Шаблон з демо-даними: звіти польською «Raport» і «Rok», аркуші даних, довідники. Кольори: зелений = добре, оранжевий = середньо, червоний = погано. |
 | `apps-script/` | Скрипт для Google Таблиць: меню «🦷 Звіти клініки», завантаження файлів, імпорт з папки Drive, PDF (польською) і кольоровий лист 15-го о 21:00. |
 | `raport_miesieczny.py` | **Raport miesięczny z plików** (Felgdent XLSX, wyciąg bankowy PDF/CSV, rejestr faktur XLSX) → Excel + PDF. Patrz niżej. |
+| `aplikacja/` | **Aplikacja na laptopa «Raporty kliniki»**: pilnuje folderu z plikami, sama rozpoznaje miesiące, przelicza raporty (PDF + Excel), zaznacza zmiany na fioletowo. Instrukcja: `aplikacja/INSTRUKCJA.txt`. Paczki dla Windows/Mac buduje GitHub Actions (`.github/workflows/aplikacja-raporty.yml`). |
 | `silnik/` | Czytnik wyciągu PDF (Erste / Santander «Mini Firma») i uruchamianie logiki importu poza Google. |
 | `build_template.py` | Збирає шаблон заново: `python3 build_template.py Zvity_kliniki.xlsx tests/defaults.json` |
 | `tests/` | Тести логіки імпорту на зразках файлів (mBank, PKO, Google Ads, KSeF, Felgdent, Booksy). |

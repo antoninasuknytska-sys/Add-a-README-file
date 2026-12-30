@@ -24,8 +24,8 @@ def rodzaj(name):
     t = ''.join(ch for ch in _ud.normalize('NFD', str(name).lower().replace('ł', 'l')) if not _ud.combining(ch))
     return 'akcesoria' if any(w in t for w in AKCESORIA) else 'usługa'
 
-TEMPLATE = os.path.join(HERE, 'Zvity_kliniki.xlsx')
 BASE = getattr(sys, '_MEIPASS', HERE)   # w aplikacji (PyInstaller) pliki leżą w folderze aplikacji
+TEMPLATE = os.path.join(BASE, 'Zvity_kliniki.xlsx')
 
 
 def znajdz_node():
@@ -33,6 +33,11 @@ def znajdz_node():
              shutil.which('node')]
     for c in cands:
         if c and os.path.exists(c):
+            if os.name != 'nt' and not os.access(c, os.X_OK):
+                try:
+                    os.chmod(c, 0o755)
+                except OSError:
+                    pass
             return c
     raise RuntimeError('Nie znaleziono Node.js (powinien być w folderze aplikacji).')
 
@@ -286,7 +291,7 @@ def write_back(path_xlsx, sheets):
 
 
 def recalc(path_xlsx):
-    found = glob.glob('/root/.claude/skills/**/xlsx/scripts/recalc.py', recursive=True)
+    found = [] if getattr(sys, 'frozen', False) else glob.glob('/root/.claude/skills/**/xlsx/scripts/recalc.py', recursive=True)
     if not found:   # na laptopie: Excel / Google przeliczą formuły przy otwarciu; PDF liczy LibreOffice sam
         wb = load_workbook(path_xlsx)
         wb.calculation.fullCalcOnLoad = True

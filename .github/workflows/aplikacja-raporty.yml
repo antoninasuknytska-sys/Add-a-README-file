@@ -1,0 +1,81 @@
+# Buduje aplikację «Raporty kliniki» dla Windows i macOS (PyInstaller + wbudowany Node.js).
+# Gotowe paczki: zakładka Actions → ostatnie uruchomienie → «Artifacts».
+name: Aplikacja Raporty kliniki
+
+on:
+  push:
+    branches: [claude/admiring-cray-efj3on, main]
+    paths: ['zvity-klinika/**', '.github/workflows/aplikacja-raporty.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nazwa: RaportyKliniki-Windows
+            node_url: https://nodejs.org/dist/v20.18.1/node-v20.18.1-win-x64.zip
+          - os: macos-latest
+            nazwa: RaportyKliniki-Mac-AppleSilicon
+            node_url: https://nodejs.org/dist/v20.18.1/node-v20.18.1-darwin-arm64.tar.gz
+          - os: macos-13
+            nazwa: RaportyKliniki-Mac-Intel
+            node_url: https://nodejs.org/dist/v20.18.1/node-v20.18.1-darwin-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Biblioteki
+        run: python -m pip install openpyxl==3.1.5 pypdf==5.1.0 pyinstaller==6.11.1
+      - name: Testy silnika
+        run: |
+          cd zvity-klinika
+          node tests/test_import.js
+          python tests/test_bank_pdf.py
+      - name: Node.js do paczki
+        run: |
+          mkdir -p build/node
+          if [[ "${{ matrix.os }}" == windows* ]]; then
+            curl -sSL -o node.zip "${{ matrix.node_url }}"
+            unzip -q node.zip -d nodetmp
+            cp nodetmp/*/node.exe build/node/node.exe
+            echo "NODE_BIN=build/node/node.exe" >> $GITHUB_ENV
+          else
+            curl -sSL -o node.tgz "${{ matrix.node_url }}"
+            mkdir nodetmp && tar -xzf node.tgz -C nodetmp
+            cp nodetmp/*/bin/node build/node/node
+            echo "NODE_BIN=build/node/node" >> $GITHUB_ENV
+          fi
+      - name: PyInstaller
+        run: |
+          SEP=":"; [[ "${{ matrix.os }}" == windows* ]] && SEP=";"
+          pyinstaller --noconfirm --windowed --name RaportyKliniki \
+            --paths zvity-klinika --paths zvity-klinika/silnik --paths zvity-klinika/aplikacja --hidden-import pypdf \
+            --add-data "zvity-klinika/Zvity_kliniki.xlsx${SEP}." \
+            --add-data "zvity-klinika/silnik/import_runner.js${SEP}silnik" \
+            --add-data "zvity-klinika/silnik/sheets_mock.js${SEP}silnik" \
+            --add-data "zvity-klinika/apps-script/Import.gs${SEP}apps-script" \
+            --add-data "zvity-klinika/apps-script/Kod.gs${SEP}apps-script" \
+            --add-binary "${NODE_BIN}${SEP}node" \
+            zvity-klinika/aplikacja/RaportyKliniki.py
+          cp zvity-klinika/aplikacja/INSTRUKCJA.txt dist/
+      - name: Paczka ZIP (zachowuje uprawnienia plików na Macu)
+        run: |
+          cd dist
+          if [[ "${{ matrix.os }}" == windows* ]]; then
+            7z a -tzip "../${{ matrix.nazwa }}.zip" RaportyKliniki INSTRUKCJA.txt > /dev/null
+          else
+            zip -qry "../${{ matrix.nazwa }}.zip" RaportyKliniki.app INSTRUKCJA.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.nazwa }}
+          path: ${{ matrix.nazwa }}.zip
+          retention-days: 90
