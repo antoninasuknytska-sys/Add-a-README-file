@@ -1,11 +1,11 @@
-"""Rdzeń aplikacji «Raporty kliniki»: folder z plikami → raporty miesięczne (Excel + PDF), z ciągłością i zaznaczaniem zmian.
+r"""Rdzeń aplikacji «Raporty kliniki»: folder z plikami → raporty miesięczne (Excel + PDF), z ciągłością i zaznaczaniem zmian.
 
 Folder (wybrany przez użytkownika):
   <folder>/                      tu wrzuca się wszystkie pliki: Felgdent (XLSX), wyciąg (PDF/CSV), tabela faktur (XLSX), zrzuty ekranu
   <folder>/Ustawienia_kliniki.xlsx   lekarze i %, reguły kategorii, dostawcy, korekty faktur (tworzony przy pierwszym uruchomieniu)
-  <folder>/Raporty/              Raport_kliniki_RRRR-MM.xlsx + .pdf, Log_RRRR-MM.txt
-  <folder>/Raporty/archiwum/     poprzednie wersje raportów
-  <folder>/Raporty/.dane/        stan aplikacji i policzone wartości (do porównań)
+  <folder>/Raporty/              TYLKO Raport_kliniki_RRRR-MM.xlsx + .pdf (folder może być na Dysku Google)
+  dane robocze aplikacji (stan, wartości do porównań, logi, archiwum 3 ostatnich wersji) leżą lokalnie,
+  poza folderem: Windows %LOCALAPPDATA%\RaportyKliniki\<folder>, inne ~/.raporty_kliniki/<folder>
 """
 import datetime, hashlib, json, os, re, shutil, sys, time
 from collections import Counter
@@ -101,6 +101,8 @@ def przypisz_miesiace(folder):
     for name in sorted(os.listdir(folder)):
         path = os.path.join(folder, name)
         if not os.path.isfile(path) or name.startswith(('.', '~$')) or name == USTAWIENIA:
+            continue
+        if name.startswith(('Raport_kliniki_', 'Log_')) or name.lower() == 'desktop.ini':   # własne wyniki aplikacji — nigdy jako dane
             continue
         if name.lower().endswith(('.crdownload', '.part', '.tmp', '.download')):
             continue
@@ -274,11 +276,44 @@ class Aplikacja:
         self.kopia = kopia
         self.log = log
         self.raporty = os.path.join(self.folder, 'Raporty')
-        self.dane = os.path.join(self.raporty, '.dane')
-        self.archiwum = os.path.join(self.raporty, 'archiwum')
+        if self.kopia and os.path.abspath(self.kopia).rstrip('\\/') in (self.folder, self.raporty):
+            self.kopia = None   # kopia w tym samym miejscu = pliki dublowałyby się
+        root = os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), '.raporty_kliniki')
+        tag = re.sub(r'[^A-Za-z0-9_-]+', '_', os.path.basename(self.folder))[:30] + '_' + hashlib.sha1(self.folder.encode()).hexdigest()[:8]
+        self.dane = os.path.join(root, 'RaportyKliniki', tag)
+        self.archiwum = os.path.join(self.dane, 'archiwum')
+        self.logi = os.path.join(self.dane, 'logi')
+        self._przenies_stare()
         self.stan_path = os.path.join(self.dane, 'stan.json')
         self.zgloszone = set()
         self.cicho = False
+
+    def _przenies_stare(self):
+        """Wersja 1.0 trzymała dane robocze w folderze «Raporty» (na Dysku Google) — przenosimy je lokalnie."""
+        stare = os.path.join(self.raporty, '.dane')
+        try:
+            if os.path.isdir(stare) and not os.path.exists(self.stan_path_for()):
+                os.makedirs(os.path.dirname(self.dane), exist_ok=True)
+                shutil.copytree(stare, self.dane, dirs_exist_ok=True)
+            if os.path.isdir(stare):
+                shutil.rmtree(stare, ignore_errors=True)
+            arch = os.path.join(self.raporty, 'archiwum')
+            if os.path.isdir(arch):
+                os.makedirs(self.archiwum, exist_ok=True)
+                for n in os.listdir(arch):
+                    shutil.move(os.path.join(arch, n), os.path.join(self.archiwum, n))
+                os.rmdir(arch)
+            if os.path.isdir(self.raporty):
+                for n in os.listdir(self.raporty):
+                    if n.startswith('Log_') and n.endswith('.txt'):
+                        os.makedirs(self.logi, exist_ok=True)
+                        shutil.move(os.path.join(self.raporty, n), os.path.join(self.logi, n))
+            shutil.rmtree(os.path.join(self.dane, 'tmp_wart'), ignore_errors=True)
+        except OSError:
+            pass
+
+    def stan_path_for(self):
+        return os.path.join(self.dane, 'stan.json')
 
     def stan(self):
         try:
@@ -345,7 +380,8 @@ class Aplikacja:
         os.makedirs(self.dane, exist_ok=True)
         log = R.zbuduj(datetime.date(y, mm, 1), pliki, prev if os.path.exists(prev) else None, nowy_tmp,
                        os.path.join(self.folder, USTAWIENIA))
-        open(os.path.join(self.raporty, f'Log_{m}.txt'), 'w', encoding='utf-8').write('\n'.join(log))
+        os.makedirs(self.logi, exist_ok=True)
+        open(os.path.join(self.logi, f'Log_{m}.txt'), 'w', encoding='utf-8').write('\n'.join(log))
         for line in log:
             if line.startswith(('❌', '⚠')):
                 self.log('   ' + line)
@@ -377,11 +413,15 @@ class Aplikacja:
                 if os.path.exists(src):
                     base, ext = os.path.splitext(os.path.basename(src))
                     shutil.move(src, os.path.join(self.archiwum, f'{base}_{stamp}{ext}'))
+            stare_w = sorted(n for n in os.listdir(self.archiwum) if n.startswith(f'Raport_kliniki_{m}_'))
+            for n in stare_w[:-6]:   # zostają 3 ostatnie wersje (xlsx + pdf)
+                os.remove(os.path.join(self.archiwum, n))
         shutil.move(nowy_tmp, xlsx)
         os.makedirs(wart_dir, exist_ok=True)
         shutil.move(nowe_wart, stare)
         if stare_kopia:
             os.remove(stare_kopia)
+        shutil.rmtree(os.path.join(self.dane, 'tmp_wart'), ignore_errors=True)
         R.render_pdf(xlsx, pdf)
         self.log(f'   gotowe: {os.path.basename(pdf)}, {os.path.basename(xlsx)}')
         if self.kopia:
