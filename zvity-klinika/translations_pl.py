@@ -148,6 +148,13 @@ PLAIN = {
     "Чистий прибуток з урахуванням бракуючих фактур (оцінка)": "Zysk netto po doliczeniu brakujących faktur (szacunek)",
     "Червоне: у Felgdent записано більше витрат цього постачальника, ніж є фактур у реєстрі — бракує фактур (або вони прийдуть наступного місяця). Постачальників і ключові слова задають у «Довідниках» (колонки Z–AB). Окремі витрати без фактури — аркуш «Koszty bez faktury».":
         "Czerwone: w Felgdent wpisano więcej kosztów tego dostawcy niż jest faktur w rejestrze — brakuje faktur (albo przyjdą w następnym miesiącu). Dostawców i słowa kluczowe ustawia się w «Довідники» (kolumny Z–AB). Pojedyncze koszty bez faktury — arkusz «Koszty bez faktury».",
+    "Felgdent: цей місяць": "Felgdent: ten miesiąc", "Фактури: цей місяць": "Faktury: ten miesiąc", "Різниця: цей місяць": "Różnica: ten miesiąc",
+    "Felgdent: наростаючим": "Felgdent: narastająco", "Фактури: наростаючим": "Faktury: narastająco", "Різниця наростаючим": "Różnica narastająco",
+    "Усі витрати з Felgdent": "Wszystkie koszty z Felgdent",
+    "Чистий прибуток, якби всі роботи з Felgdent уже були у фактурах (оцінка)": "Zysk netto, gdyby wszystkie prace z Felgdent były już zafakturowane (szacunek)",
+    "Технік виставляє фактуру після здачі роботи, тож різниця за місяць — це зазвичай роботи в процесі (оранжеве). Оцінка — за наростаючим підсумком: червоне означає, що фактур бракує вже давно. Постачальники — «Довідники», колонки Z–AB.":
+        "Technik wystawia fakturę po oddaniu pracy, więc różnica w miesiącu to zwykle prace w toku (pomarańczowe). Ocena — wg sumy narastającej: czerwone oznacza, że faktur brakuje od dłuższego czasu. Dostawcy — «Довідники», kolumny Z–AB.",
+    "Місяць витрати (якщо інший, ніж дата фактури)": "Miesiąc kosztu (jeśli inny niż data faktury)",
     "до мин. міс.": "do poprz. mies.",
     # Рік
     "ДИНАМІКА ЗА РІК": "DYNAMIKA ROCZNA", "Рік:": "Rok:", "Разом / сер.": "Razem / śr.",
@@ -205,6 +212,7 @@ HEADERS = {
     "Сума брутто, zł": "Kwota brutto, zł", "Термін оплати": "Termin płatności", "Категорія": "Kategoria",
     "Дата оплати (скрипт / вручну)": "Data płatności (skrypt / ręcznie)", "Статус (авто)": "Status (auto)", "Днів до терміну (авто)": "Dni do terminu (auto)",
     "Категорія витрат": "Kategoria kosztów", "Опис / постачальник": "Opis / dostawca", "Сума, zł": "Kwota, zł", "Лікар (для техніка)": "Lekarz (dla technika)",
+    "Місяць витрати (якщо інший, ніж дата фактури)": "Miesiąc kosztu (jeśli inny niż data faktury)",
     "Оплачено пацієнтом, zł": "Zapłacono przez pacjenta, zł", "Позиція візиту": "Pozycja wizyty",
     "Контрагент (FIRMA)": "Firma", "Місяць (авто)": "Miesiąc (auto)", "Нотатки": "Uwagi",
     "Saldo po operacji, zł": "Saldo po operacji, zł",

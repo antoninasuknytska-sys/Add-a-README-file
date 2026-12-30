@@ -27,7 +27,7 @@ def rodzaj(name):
 TEMPLATE = os.path.join(HERE, 'Zvity_kliniki.xlsx')
 REPORT_SHEETS = ('Raport', 'Rok', 'Instrukcja', 'Інструкція', 'Należności')
 # kolumny wprowadzania (czyszczone z danych demo w nowym szablonie)
-INPUTS = {"Візити": "ACDEFGHIJKLMNRST", "Банк": "ACDEFGJKL", "Фактури": "ABCDEFGHKN", "Витрати": "ACEFGHI", "Персонал": "ACDEF",
+INPUTS = {"Візити": "ACDEFGHIJKLMNRST", "Банк": "ACDEFGJKL", "Фактури": "ABCDEFGHKNO", "Витрати": "ACEFGHI", "Персонал": "ACDEF",
           "Онлайн-записи": "ACDEFGH", "Google Ads": "ACDEFGH", "Пацієнти": "ABCD", "Wpłaty Felgdent": "ACDEFGH",
           "Felgdent статуси": "ABCDE", "Записи Felgdent": "ACDEFGH", "Журнал імпорту": "ABCDEFG"}
 MAXROW = 6001

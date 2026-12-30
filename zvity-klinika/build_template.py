@@ -586,9 +586,10 @@ cf_rules(bk, f"C2:C{N}", 'AND(ISNUMBER($C2),$C2>0)', None, None)
 fv = wb.create_sheet("Фактури")
 FV = "'Фактури'!"
 header(fv, 1, ["Номер фактури", "Дата виставлення", "Контрагент (FIRMA)", "NIP", "Сума брутто, zł", "Термін оплати", "Категорія",
-               "Дата оплати (скрипт / вручну)", "Статус (авто)", "Днів до терміну (авто)", "Ключ імпорту", "Місяць (авто)", "Група (авто)", "Нотатки"])
+               "Дата оплати (скрипт / вручну)", "Статус (авто)", "Днів до терміну (авто)", "Ключ імпорту", "Місяць (авто)", "Група (авто)", "Нотатки",
+               "Місяць витрати (якщо інший, ніж дата фактури)"])
 fv.freeze_panes = "A2"; fv.row_dimensions[1].height = 45
-widths(fv, {"A": 20, "B": 12, "C": 30, "D": 13, "E": 13, "F": 12, "G": 32, "H": 14, "I": 16, "J": 12, "K": 30, "L": 10, "M": 22, "N": 30})
+widths(fv, {"A": 20, "B": 12, "C": 30, "D": 13, "E": 13, "F": 12, "G": 32, "H": 14, "I": 16, "J": 12, "K": 30, "L": 10, "M": 22, "N": 30, "O": 16})
 fv.column_dimensions["K"].hidden = True
 fv["P1"] = ("ГОЛОВНЕ ДЖЕРЕЛО ВИТРАТ. Сюди імпортується ваш реєстр фактур (DATA WYSTAWIENIA, FIRMA, NR FAKTURY, KWOTA, TERMIN, DATA OPŁ, ✓). "
             "Звіт рахує витрати за місяцем фактури. Банк — лише рух грошей і перевірка оплат.")
@@ -610,7 +611,8 @@ for i in range(2, N + 1):
     fv.cell(row=i, column=5).number_format = ZL2
     fv.cell(row=i, column=9, value=f'=IF(A{i}="","",IF(H{i}<>"","Оплачено",IF(F{i}="","Не оплачено",IF(F{i}<TODAY(),"Прострочено","Очікує оплати"))))')
     fv.cell(row=i, column=10, value=f'=IF(OR(A{i}="",H{i}<>"",F{i}=""),"",F{i}-TODAY())').number_format = '0;-0'
-    fv.cell(row=i, column=12, value=f'=IF(B{i}="","",DATE(YEAR(B{i}),MONTH(B{i}),1))').number_format = MON
+    fv.cell(row=i, column=12, value=f'=IF(B{i}="","",IF(O{i}<>"",DATE(YEAR(O{i}),MONTH(O{i}),1),DATE(YEAR(B{i}),MONTH(B{i}),1)))').number_format = MON
+    fv.cell(row=i, column=15).number_format = MON
     fv.cell(row=i, column=13, value=f'=IF(A{i}="","",IF(G{i}="","⚠ без категорії",IFERROR(INDEX({CAT_G},MATCH(G{i},{CAT_N},0)),"⚠ без категорії")))')
     for col in (9, 10, 12, 13): fv.cell(row=i, column=col).fill = CALC
 add_list(fv, f"G2:G{N}", CAT_N)
@@ -1378,9 +1380,12 @@ db[f"A{S14+5}"] = ("Приватні витрати й виплати власн
 db[f"A{S14+5}"].font = font(italic=True, size=8, color="666666")
 S15 = S14 + 8
 section(db, S15 - 1, "15. ВИТРАТИ З FELGDENT vs ФАКТУРИ В РЕЄСТРІ (за постачальником)")
-header(db, S15, ["Постачальник", "Витрати у Felgdent", "Фактури в реєстрі", "Різниця", "Оцінка"], 1, SUB)
+header(db, S15, ["Постачальник", "Felgdent: цей місяць", "Фактури: цей місяць", "Різниця: цей місяць",
+                 "Felgdent: наростаючим", "Фактури: наростаючим", "Різниця наростаючим", "Оцінка"], 1, SUB)
+db.row_dimensions[S15].height = 30
 EE = f"{E}$E$2:$E${N}"
 FKC = '"Koszty z Felgdent (kontrola)"'
+UPTO = f'"<="&{M}'
 for i in range(10):
     r_ = S15 + 1 + i
     nm_, kf_, kr_ = f"{D}$Z${4+i}", f"{D}$AA${4+i}", f"{D}$AB${4+i}"
@@ -1388,20 +1393,27 @@ for i in range(10):
     put(db, f"B{r_}", f'=IF({nm_}="","",SUMIFS({EF},{EB},{M},{EC},{FKC},{EE},"*"&{kf_}&"*"))', ZL)
     put(db, f"C{r_}", f'=IF({nm_}="","",SUMIFS({FE},{FL},{M},{FC},"*"&{kr_}&"*"))', ZL)
     put(db, f"D{r_}", f'=IF({nm_}="","",C{r_}-B{r_})', ZL)
-    put(db, f"E{r_}", f'=IF(OR({nm_}="",AND(N(B{r_})=0,N(C{r_})=0)),"",IF(C{r_}>=B{r_}-0.01,"добре",IF(C{r_}>=B{r_}*0.8,"середньо","погано")))', bold=True, align="center")
+    put(db, f"E{r_}", f'=IF({nm_}="","",SUMIFS({EF},{EB},{UPTO},{EC},{FKC},{EE},"*"&{kf_}&"*"))', ZL)
+    put(db, f"F{r_}", f'=IF({nm_}="","",SUMIFS({FE},{FL},{UPTO},{FC},"*"&{kr_}&"*"))', ZL)
+    put(db, f"G{r_}", f'=IF({nm_}="","",F{r_}-E{r_})', ZL)
+    put(db, f"H{r_}", f'=IF(OR({nm_}="",AND(N(E{r_})=0,N(F{r_})=0)),"",IF(F{r_}>=E{r_}-0.01,"добре",IF(F{r_}>=E{r_}*0.8,"середньо","погано")))', bold=True, align="center")
 r_ = S15 + 11
-put(db, f"A{r_}", "Усі витрати з Felgdent за місяць", bold=True, fl=TOT)
+put(db, f"A{r_}", "Усі витрати з Felgdent", bold=True, fl=TOT)
 put(db, f"B{r_}", f"=SUMIFS({EF},{EB},{M},{EC},{FKC})", ZL, bold=True, fl=TOT)
 put(db, f"C{r_}", f"=SUM(C{S15+1}:C{S15+10})", ZL, bold=True, fl=TOT)
-put(db, f"D{r_}", f'=SUMIF(D{S15+1}:D{S15+10},"<0")', ZL, bold=True, fl=TOT); put(db, f"E{r_}", None, fl=TOT)
-cf_text(db, f"A{S15+1}:E{S15+10}", f"$E{S15+1}")
+put(db, f"D{r_}", f'=SUMIF(D{S15+1}:D{S15+10},"<0")', ZL, bold=True, fl=TOT)
+put(db, f"E{r_}", f"=SUMIFS({EF},{EB},{UPTO},{EC},{FKC})", ZL, bold=True, fl=TOT)
+put(db, f"F{r_}", f"=SUM(F{S15+1}:F{S15+10})", ZL, bold=True, fl=TOT)
+put(db, f"G{r_}", f'=SUMIF(G{S15+1}:G{S15+10},"<0")', ZL, bold=True, fl=TOT); put(db, f"H{r_}", None, fl=TOT)
+cf_text(db, f"A{S15+1}:A{S15+10}", f"$H{S15+1}"); cf_text(db, f"G{S15+1}:H{S15+10}", f"$H{S15+1}")
+cf_rules(db, f"D{S15+1}:D{S15+10}", None, f"AND(ISNUMBER(D{S15+1}),D{S15+1}<-0.01)", None)
 r2 = S15 + 12
-put(db, f"A{r2}", "Чистий прибуток з урахуванням бракуючих фактур (оцінка)", bold=True)
+put(db, f"A{r2}", "Чистий прибуток, якби всі роботи з Felgdent уже були у фактурах (оцінка)", bold=True)
 put(db, f"B{r2}", f"=B{NP}+D{S15+11}", ZL, bold=True)
 put(db, f"C{r2}", f'=IFERROR(B{r2}/B{PL0+1},0)', PCT, align="center")
 cf_rules(db, f"A{r2}:C{r2}", None, f"D{S15+11}<0", None)
-db[f"A{S15+13}"] = ("Червоне: у Felgdent записано більше витрат цього постачальника, ніж є фактур у реєстрі — бракує фактур (або вони прийдуть наступного місяця). "
-                    "Постачальників і ключові слова задають у «Довідниках» (колонки Z–AB). Окремі витрати без фактури — аркуш «Koszty bez faktury».")
+db[f"A{S15+13}"] = ("Технік виставляє фактуру після здачі роботи, тож різниця за місяць — це зазвичай роботи в процесі (оранжеве). "
+                    "Оцінка — за наростаючим підсумком: червоне означає, що фактур бракує вже давно. Постачальники — «Довідники», колонки Z–AB.")
 db[f"A{S15+12}"].font = font(italic=True, size=8, color="666666")
 db.print_area = f"A1:M{S15+14}"
 db.page_setup.orientation = "portrait"; db.page_setup.paperSize = 9
@@ -1588,7 +1600,7 @@ for name in ("Візити", "Банк", "Фактури", "Витрати", "П
 
 # ========================= ЖОВТЕ / СІРЕ + ЗАХИСТ =========================
 UNLOCK = Protection(locked=False)
-INPUT_COLS = {"Візити": ("ACDEFGHIJKLMN", NV), "Банк": ("ACDEGJ", N), "Фактури": ("ABCDEFGHN", N), "Wpłaty Felgdent": ("ACDEFG", N), "Витрати": ("ACEFGH", N), "Felgdent статуси": ("ABCD", 500), "Записи Felgdent": ("ACDEFG", 5001),
+INPUT_COLS = {"Візити": ("ACDEFGHIJKLMN", NV), "Банк": ("ACDEGJ", N), "Фактури": ("ABCDEFGHNO", N), "Wpłaty Felgdent": ("ACDEFG", N), "Витрати": ("ACEFGH", N), "Felgdent статуси": ("ABCD", 500), "Записи Felgdent": ("ACDEFG", 5001),
               "Персонал": ("ACDEF", 500), "Онлайн-записи": ("ACDEFG", N), "Google Ads": ("ACDEFG", N), "Пацієнти": ("ABC", N), "Послуги": ("ABCD", 500)}
 CALC_COLS = {"Візити": ("BOPQ", "RST"), "Банк": ("BHI", "FKL"), "Фактури": ("IJLM", "K"), "Wpłaty Felgdent": ("B", "H"), "Витрати": ("BD", "I"), "Felgdent статуси": ("", "E"), "Записи Felgdent": ("B", "H"), "Персонал": ("BG", ""),
              "Онлайн-записи": ("B", "H"), "Google Ads": ("B", "H"), "Пацієнти": ("", "D")}
