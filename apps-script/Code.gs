@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-12-30.6';
+const APP_VERSION = '2026-12-30.7';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';
@@ -189,7 +189,7 @@ const DEFAULT_SETTINGS = [
   ['staleHours', '48', 'Po ilu godzinach bez ruchu (po terminie) sprawa jest „zawieszona”'],
   ['mailboxes', 'polishdent.pl@gmail.com=PL', 'Skrzynka recepcji (adres=znaczek). Maile wysłane z niej nie trafiają do „Skrzynki”. Przy kilku skrzynkach (po przecinku) na wiadomościach pojawia się znaczek'],
   ['ownerName', 'Właściciel', 'Imię właściciela z listy admins (nie pojawia się na liście osób do potrąceń)'],
-  ['staff', '', 'Pozostali pracownicy do zakładki „Potrącenia” (asystentki, higienistki itp.), po przecinku. Lekarze i recepcja są dodawani automatycznie'],
+  ['staff', '', 'Personel pomocniczy do zakładki „Potrącenia” (asystentki, sprzątanie itp.) — imiona po przecinku. Lekarze, recepcja i ogólna pozycja „Personel pomocniczy” są dodawani automatycznie'],
   ['notifyAnswers', 'nie', 'tak = e-mail do właściciela, gdy recepcja odpowie na jego pytanie (domyślnie nie — odpowiedzi są na tablicy)'],
   ['debtsSheetUrl', '', 'Link do arkusza „Potrącenia” na koncie właściciela (dentonia.pl), udostępnionego dla polishdent.pl@gmail.com jako Edytor. Puste = potrącenia w tym arkuszu'],
   ['ownerPin', '', 'Opcjonalny PIN do zakładki „Potrącenia”. Puste = recepcja też widzi listę (domyślnie)'],
