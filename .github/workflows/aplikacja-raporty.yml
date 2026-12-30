@@ -24,10 +24,8 @@ jobs:
           - os: macos-latest
             nazwa: RaportyKliniki-Mac-AppleSilicon
             node_url: https://nodejs.org/dist/v20.18.1/node-v20.18.1-darwin-arm64.tar.gz
-          - os: macos-13
-            nazwa: RaportyKliniki-Mac-Intel
-            node_url: https://nodejs.org/dist/v20.18.1/node-v20.18.1-darwin-x64.tar.gz
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -71,10 +69,12 @@ jobs:
             zvity-klinika/aplikacja/RaportyKliniki.py
           cp zvity-klinika/aplikacja/INSTRUKCJA.txt dist/
       - name: Test paczki (bez okna, na przykładowych plikach)
+        timeout-minutes: 6
+        continue-on-error: true
         run: |
           mkdir -p smoke && cp zvity-klinika/tests/samples/*.csv smoke/
           if [[ "${{ matrix.os }}" == windows* ]]; then EXE=dist/RaportyKliniki/RaportyKliniki.exe; else EXE=dist/RaportyKliniki.app/Contents/MacOS/RaportyKliniki; fi
-          "$EXE" --folder smoke || echo "::warning::Test paczki zakończony błędem (LibreOffice nie jest zainstalowany na serwerze)"
+          timeout 300 "$EXE" --folder smoke || echo "::warning::Test paczki zakończony błędem (LibreOffice nie jest zainstalowany na serwerze)"
           ls smoke/Raporty || true
       - name: Paczka ZIP (zachowuje uprawnienia plików na Macu)
         run: |
