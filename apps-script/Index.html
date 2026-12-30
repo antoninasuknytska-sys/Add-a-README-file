@@ -127,7 +127,7 @@
 (function () {
   const H = 36e5;
   const BOT_NAME = '🤖 Automat';
-  const UI_VERSION = '2026-12-30.7'; // ta sama musi być w Kod.gs
+  const UI_VERSION = '2026-12-30.8'; // ta sama musi być w Kod.gs
   const S = { data: null, tab: 'now', q: '', busy: false, modalOpen: false };
   const $ = sel => document.querySelector(sel);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -854,9 +854,61 @@
   async function saveDebtCall(debt, msg) {
     try {
       const list = await api('saveDebt', { pin: S.pin, debt: debt });
-      if (list) S.debts = list;
+      if (list && debt.kind !== 'patient') S.debts = list;
+      if (list && S.debts && debt.kind === 'patient' && list.some(d => d.kind !== 'patient')) S.debts = list;
+      await loadPdebts();
       toast(msg); render();
     } catch (e) { toast('⚠️ ' + (e && e.message ? e.message : e)); }
+  }
+  /* ---------- długi pacjentów (za wykonane usługi) ---------- */
+  S.pdebts = null;
+  async function loadPdebts() {
+    try { S.pdebts = await api('getPatientDebts'); } catch (e) { S.pdebts = S.pdebts || []; }
+  }
+  const pdOpen = () => (S.pdebts || []).filter(d => d.status === 'open');
+  const pdLate = () => pdOpen().filter(d => d.dueAt && d.dueAt < dayStart(now()));
+  async function patientDebtDialog(preset) {
+    preset = preset || {};
+    if (!me()) return toast('Najpierw wybierz, kto jest na zmianie');
+    const iso = ts => { const d = new Date(ts); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+    const docs = cfg().doctors.map(d => d.name);
+    const r = await dialog({
+      title: preset.id ? 'Edytuj dług pacjenta' : '🧾 Nowy dług pacjenta', ok: 'Zapisz', wide: true,
+      body: '<div class="grid2"><div><label>Pacjent *</label><input name="patient" required value="' + esc(preset.patient || '') + '" placeholder="imię i nazwisko"></div>' +
+        '<div><label>Telefon</label><input name="phone" value="' + esc(preset.phone || '') + '" placeholder="np. 600 100 200"></div>' +
+        '<div><label>Kwota do zapłaty (zł) *</label><input name="amount" type="text" inputmode="decimal" pattern="[0-9]+([,.][0-9]{1,2})?" placeholder="np. 450,50" required value="' + esc(preset.amount || '') + '"></div>' +
+        '<div><label>Lekarz (kto wykonał)</label><select name="person"><option value="">—</option>' + docs.map(n => '<option' + (preset.person === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>' +
+        '<div><label>Data wykonania usługi</label><input name="date" type="date" value="' + iso(preset.date || now()) + '"></div>' +
+        '<div><label>Termin zapłaty</label><input name="dueAt" type="date" value="' + iso(preset.dueAt || now() + 7 * 864e5) + '"></div></div>' +
+        '<label>Za co (usługa) *</label><textarea name="description" required placeholder="np. korona na 46 — zapłacił 1000 z 2500 zł, reszta do 15.01">' + esc(preset.description || '') + '</textarea>' +
+        '<p class="hint">Długi pacjentów widzi i obsługuje recepcja: „Zapłacone” może zaznaczyć każda osoba, usuwać — tylko właściciel.</p>'
+    });
+    if (!r) return;
+    const d = Object.assign({ id: 'P' + now().toString(36) + Math.random().toString(36).slice(2, 5), status: 'open', addedBy: me(), addedAt: now(), taskId: preset.taskId || '' }, preset.id ? preset : {}, {
+      kind: 'patient', category: 'Dług pacjenta', patient: r.patient.trim(), phone: r.phone.trim(), person: r.person || '',
+      amount: Number(String(r.amount).replace(',', '.')) || 0, date: r.date ? new Date(r.date + 'T12:00:00').getTime() : now(),
+      dueAt: r.dueAt ? new Date(r.dueAt + 'T12:00:00').getTime() : '', description: r.description.trim()
+    });
+    saveDebtCall(d, preset.id ? 'Zapisano' : 'Dług pacjenta zapisany');
+  }
+  function viewPatientDebts() {
+    if (!S.pdebts) { setTimeout(() => loadPdebts().then(render), 0); return '<h2>🧾 Długi pacjentów</h2><div class="loading">Ładowanie…</div>'; }
+    const open = pdOpen().sort((a, b) => (a.dueAt || 9e15) - (b.dueAt || 9e15)), today = dayStart(now());
+    const paid = (S.pdebts || []).filter(d => d.status === 'settled' && monthKey(d.settledAt) === S.debtMonth).sort((a, b) => b.settledAt - a.settledAt);
+    const sum = open.reduce((x, d) => x + d.amount, 0), late = open.filter(d => d.dueAt && d.dueAt < today);
+    const row = d => '<tr><td><b>' + esc(d.patient) + '</b>' + (d.phone ? '<div><a class="phone" href="tel:' + esc(d.phone) + '">' + esc(d.phone) + '</a></div>' : '') + '</td><td>' + esc(d.description) +
+      '<div class="hint">usługa: ' + fmt(d.date).replace(/ \d\d:\d\d$/, '') + (d.person ? ' · ' + esc(d.person) : '') + ' · dodał(a): ' + esc(d.addedBy) + (d.status === 'settled' ? ' · ✅ zapłacono ' + fmt(d.settledAt) + ' (' + esc(d.settledBy) + ')' : '') + '</div></td>' +
+      '<td style="white-space:nowrap"><b>' + zl(d.amount) + '</b></td><td style="white-space:nowrap' + (d.status === 'open' && d.dueAt && d.dueAt < today ? ';color:var(--red);font-weight:600' : '') + '">' +
+      (d.dueAt ? fmt(d.dueAt).replace(/ \d\d:\d\d$/, '') + (d.status === 'open' && d.dueAt < today ? '<div class="hint" style="color:var(--red)">po terminie ' + ago(d.dueAt) + '</div>' : '') : '—') + '</td><td style="white-space:nowrap">' +
+      (d.status === 'open' ? '<button class="small primary" data-pact="paid" data-id="' + d.id + '">✅ Zapłacone</button> ' : '<button class="small" data-pact="unpaid" data-id="' + d.id + '">↩️</button> ') +
+      '<button class="small" data-pact="edit" data-id="' + d.id + '">✏️</button> ' +
+      (isOwner() ? '<button class="small danger" data-pact="cancel" data-id="' + d.id + '">✖</button>' : '') + '</td></tr>';
+    const table = list => '<div class="tablewrap"><table><tr><th>Pacjent</th><th>Za co</th><th>Kwota</th><th>Termin zapłaty</th><th></th></tr>' + list.map(row).join('') + '</table></div>';
+    return '<h2>🧾 Długi pacjentów <span class="count' + (late.length ? ' red' : '') + '">' + open.length + '</span> <span class="hint">do zapłaty razem: <b>' + zl(sum) + '</b>' +
+      (late.length ? ' · <b style="color:var(--red)">po terminie: ' + late.length + '</b>' : '') + '</span></h2>' +
+      '<div class="actions" style="margin-bottom:10px"><button class="primary" id="pdAdd">➕ Dodaj dług pacjenta</button></div>' +
+      (open.length ? table(open) : '<div class="empty">Żaden pacjent nie zalega z zapłatą 👍</div>') +
+      (paid.length ? '<h2>✅ Zapłacone w: ' + monthLabel(S.debtMonth) + ' <span class="count">' + paid.length + '</span></h2>' + table(paid) : '');
   }
   async function debtDialog(preset) {
     preset = preset || {};
@@ -883,7 +935,7 @@
     saveDebtCall(d, preset.id ? 'Zapisano' : 'Potrącenie zapisane' + (cfg().hasPin && !S.debts ? ' (widoczne dla właściciela)' : ''));
   }
   function viewDebts() {
-    let h = '<h2>💰 Potrącenia: reklamacje i koszty do pokrycia przez pracowników</h2>' +
+    let h = viewPatientDebts() + '<h2 style="margin-top:28px">💰 Potrącenia pracowników: reklamacje, koszty do pokrycia, leczenie pracowników</h2>' +
       '<div class="actions" style="margin-bottom:10px"><button class="primary" id="debtAdd">➕ Dodaj potrącenie</button>' +
       (cfg().debtsUrl && isOwner() ? '<a class="small" style="align-self:center;margin-left:8px" target="_blank" href="' + esc(cfg().debtsUrl) + '">📄 Arkusz potrąceń (konto właściciela) ↗</a>' : '') + '</div>';
     if (!S.debts) {
@@ -891,7 +943,7 @@
       return h + '<div class="panel"><p>Lista i podsumowania są widoczne tylko dla właściciela.</p><div style="display:flex;gap:8px;max-width:320px"><input id="pinIn" type="password" inputmode="numeric" placeholder="PIN"><button class="primary" id="pinBtn">Odblokuj</button></div>' +
         '<p class="hint">Recepcja może dodać wpis przyciskiem wyżej albo „💰 Potrącenie” w karcie sprawy.</p></div>';
     }
-    const all = S.debts.filter(d => d.status !== 'cancelled');
+    const all = S.debts.filter(d => d.status !== 'cancelled' && d.kind !== 'patient');
     const months = {}; months[monthKey(Date.now())] = 1; all.forEach(d => { months[monthKey(d.date)] = 1; });
     const mk = S.debtMonth, inMonth = all.filter(d => monthKey(d.date) === mk);
     const older = all.filter(d => d.status === 'open' && monthKey(d.date) < mk);
@@ -922,6 +974,22 @@
   }
   function bindDebts() {
     const add = $('#debtAdd'); if (add) add.onclick = () => debtDialog({});
+    const pda = $('#pdAdd'); if (pda) pda.onclick = () => patientDebtDialog({});
+    $('#app').querySelectorAll('[data-pact]').forEach(b => b.onclick = async () => {
+      const d = (S.pdebts || []).find(x => x.id === b.dataset.id); if (!d) return;
+      if (!me()) return toast('Najpierw wybierz, kto jest na zmianie');
+      const a = b.dataset.pact;
+      if (a === 'paid') {
+        const r = await dialog({ title: 'Pacjent zapłacił?', ok: '✅ Zapłacone', body: '<p><b>' + esc(d.patient) + '</b> — ' + zl(d.amount) + ': ' + esc(d.description) + '</p><label>Notatka (opcjonalnie)</label><input name="note" placeholder="np. gotówka / karta / przelew">' });
+        if (r) saveDebtCall(Object.assign({}, d, { status: 'settled', settledBy: me() + (r.note.trim() ? ' — ' + r.note.trim() : ''), settledAt: now() }), 'Zapłacone ✅');
+      }
+      if (a === 'unpaid') saveDebtCall(Object.assign({}, d, { status: 'open', settledBy: '', settledAt: '' }), 'Przywrócono do zapłaty');
+      if (a === 'edit') patientDebtDialog(d);
+      if (a === 'cancel') {
+        const r = await dialog({ title: 'Usunąć dług pacjenta?', ok: 'Usuń', okCls: 'danger', body: '<p>' + esc(d.patient) + ' — ' + zl(d.amount) + ': ' + esc(d.description) + '</p>' });
+        if (r) saveDebtCall(Object.assign({}, d, { status: 'cancelled' }), 'Usunięto');
+      }
+    });
     const pb = $('#pinBtn'); if (pb) { pb.onclick = () => loadDebts($('#pinIn').value); $('#pinIn').onkeydown = e => { if (e.key === 'Enter') loadDebts($('#pinIn').value); }; }
     const ms = $('#debtMonth'); if (ms) ms.onchange = () => { S.debtMonth = ms.value; render(); };
     $('#app').querySelectorAll('[data-dact]').forEach(b => b.onclick = async () => {
@@ -1037,6 +1105,8 @@
     const due = open.filter(t => (urgency(t) === 'overdue' || urgency(t) === 'today') && qs.indexOf(t) < 0).sort(byDue);
     const staleOnly = open.filter(t => isStale(t) && due.indexOf(t) < 0 && qs.indexOf(t) < 0);
     let h = qs.length ? '<h2>❓ Pytania do recepcji <span class="count red">' + qs.length + '</span></h2>' + cards(qs, '') : '';
+    if (pdLate().length) h += '<div class="card overdue" style="cursor:pointer" data-goto="debts">🧾 <b>' + pdLate().length + ' ' + (pdLate().length === 1 ? 'pacjent zalega' : 'pacjentów zalega') + ' z zapłatą po terminie</b> — razem ' +
+      zl(pdLate().reduce((x, d) => x + d.amount, 0)) + ': ' + pdLate().slice(0, 4).map(d => esc(d.patient)).join(', ') + (pdLate().length > 4 ? '…' : '') + ' <span class="hint">(kliknij → zakładka „Potrącenia i długi”)</span></div>';
     const dueInt = due.filter(isInt), duePt = due.filter(t => !isInt(t));
     h += '<h2>Do zrobienia dziś — pacjenci <span class="hint">zaległe na górze</span></h2>' + cards(duePt, 'Wszystko zrobione 🎉 Na dziś brak spraw pacjentów.');
     if (dueInt.length) h += '<h2>📝 Przypomnienia dla recepcji <span class="count">' + dueInt.length + '</span> <span class="hint">sprawy bez pacjenta</span></h2>' + cards(dueInt, '');
@@ -1293,7 +1363,7 @@
       ['all', '📋 Wszystkie otwarte', open.length],
       ['shift', '🔄 Przekazanie zmiany', pend && pend.from !== me() ? '!' : '', pend && pend.from !== me()],
       ['stats', '📊 Statystyki'],
-      ['debts', '💰 Potrącenia'],
+      ['debts', '💰 Potrącenia i długi', pdLate().length || '', pdLate().length > 0],
       ['archive', '🗄 Archiwum']
     ];
     $('#tabs').innerHTML = tabs.map(t => '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] && !S.q ? 'on' : '') + '">' + t[1] +
@@ -1362,7 +1432,7 @@
   });
   $('#addBtn').onclick = () => { if (!S.data) return; if (!me()) return toast('Najpierw wybierz, kto jest na zmianie'); newTaskDialog(); };
 
-  api('getData').then(d => { S.data = d; render(); if (me()) api('logDuty', { who: me() }).catch(() => {}); }).catch(e => { $('#app').innerHTML = '<div class="empty">Nie udało się załadować: ' + esc(e && e.message || e) + '</div>'; });
+  api('getData').then(d => { S.data = d; render(); if (me()) api('logDuty', { who: me() }).catch(() => {}); loadPdebts().then(render); }).catch(e => { $('#app').innerHTML = '<div class="empty">Nie udało się załadować: ' + esc(e && e.message || e) + '</div>'; });
   setInterval(refresh, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 })();

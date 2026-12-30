@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-12-30.7';
+const APP_VERSION = '2026-12-30.8';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';
@@ -18,8 +18,8 @@ const SHEET_DOCTORS = 'Lekarze';
 const SHEET_SETTINGS = 'Ustawienia';
 const SHEET_INBOX = 'Skrzynka';
 const SHEET_DEBTS = 'Potrącenia';
-const DEBT_COLS = ['id', 'date', 'person', 'category', 'patient', 'description', 'amount', 'status', 'addedBy', 'addedAt', 'settledBy', 'settledAt', 'taskId'];
-const DEBT_HEADERS = ['ID', 'Data zdarzenia', 'Kogo dotyczy', 'Kategoria', 'Pacjent', 'Opis', 'Kwota (zł)', 'Status', 'Kto dodał', 'Dodano', 'Kto rozliczył', 'Rozliczono', 'ID sprawy'];
+const DEBT_COLS = ['id', 'date', 'person', 'category', 'patient', 'description', 'amount', 'status', 'addedBy', 'addedAt', 'settledBy', 'settledAt', 'taskId', 'kind', 'phone', 'dueAt'];
+const DEBT_HEADERS = ['ID', 'Data zdarzenia', 'Kogo dotyczy', 'Kategoria', 'Pacjent', 'Opis', 'Kwota (zł)', 'Status', 'Kto dodał', 'Dodano', 'Kto rozliczył', 'Rozliczono', 'ID sprawy', 'Rodzaj (pracownik / pacjent)', 'Telefon pacjenta', 'Termin zapłaty'];
 const KT_LABEL = 'CRM-KT-done';
 const BOT = '🤖 Automat';
 
@@ -477,17 +477,22 @@ function saveDebt(payload) {
     const rowIdx = findRow_(sh, payload.debt.id);
     const row = DEBT_COLS.map(c => {
       const v = payload.debt[c];
-      if (['date', 'addedAt', 'settledAt'].indexOf(c) >= 0) return v ? new Date(v) : '';
+      if (['date', 'addedAt', 'settledAt', 'dueAt'].indexOf(c) >= 0) return v ? new Date(v) : '';
       if (c === 'amount') return Math.round(Number(String(v).replace(',', '.')) * 100) / 100 || 0;
       return v === undefined || v === null ? '' : v;
     });
     if (rowIdx > 0) {
-      checkPin_(payload.pin);
+      const oldKind = sh.getRange(rowIdx, DEBT_COLS.indexOf('kind') + 1).getValue();
+      const patientDebt = oldKind === 'patient';
+      if (!patientDebt) checkPin_(payload.pin); // długi pacjentów obsługuje recepcja — bez PIN-u
       const oldStatus = sh.getRange(rowIdx, DEBT_COLS.indexOf('status') + 1).getValue();
       const viewer = activeEmail_(), owner = String(getSettings_().ownerEmail || '').toLowerCase().trim();
-      if (viewer && owner && viewer !== owner && String(payload.debt.status) !== String(oldStatus)) {
-        throw new Error('Tylko właściciel może oznaczać potrącenia jako rozliczone i je usuwać.');
+      const changed = String(payload.debt.status) !== String(oldStatus);
+      // potrącenia pracowników: rozlicza i usuwa tylko właściciel; dług pacjenta: „zapłacone” może zaznaczyć recepcja, usuwa tylko właściciel
+      if (viewer && owner && viewer !== owner && changed && (!patientDebt || payload.debt.status === 'cancelled' || oldStatus === 'cancelled')) {
+        throw new Error(patientDebt ? 'Tylko właściciel może usuwać długi pacjentów.' : 'Tylko właściciel może oznaczać potrącenia jako rozliczone i je usuwać.');
       }
+      if (patientDebt) row[DEBT_COLS.indexOf('kind')] = 'patient'; // rodzaju nie da się zmienić z tablicy
       sh.getRange(rowIdx, 1, 1, row.length).setValues([row]);
     } else {
       sh.appendRow(row);
@@ -495,7 +500,12 @@ function saveDebt(payload) {
   } finally {
     lock.releaseLock();
   }
-  try { checkPin_(payload.pin); return readDebts_(); } catch (e) { return null; }
+  try { checkPin_(payload.pin); return readDebts_(); } catch (e) { return payload.debt.kind === 'patient' ? readDebts_().filter(d => d.kind === 'patient') : null; }
+}
+
+/** Długi pacjentów (za wykonane usługi) — widzi i obsługuje recepcja, bez PIN-u. */
+function getPatientDebts() {
+  return readDebts_().filter(d => d.kind === 'patient');
 }
 
 /**
@@ -511,7 +521,9 @@ function debtSheet_() {
   } else {
     ss = SpreadsheetApp.getActive();
   }
-  return ensureSheet_(ss, SHEET_DEBTS, DEBT_HEADERS);
+  const sh = ensureSheet_(ss, SHEET_DEBTS, DEBT_HEADERS);
+  ensureHeaders_(sh, DEBT_HEADERS); // nowe kolumny (rodzaj, telefon, termin) w starszym arkuszu
+  return sh;
 }
 
 function readDebts_() {
@@ -1290,6 +1302,20 @@ function matchPatientInText_(tasks, text) {
 }
 
 /** Codziennie rano: raport dla właściciela o zaległych i „zawieszonych” sprawach. */
+/** Raport: długi pacjentów (niezapłacone), najpierw po terminie. */
+function patientDebtsHtml_(now) {
+  let list = [];
+  try { list = readDebts_().filter(d => d.kind === 'patient' && d.status === 'open'); } catch (e) { return ''; }
+  if (!list.length) return '<h3>🧾 Długi pacjentów — brak 👍</h3>';
+  const fmtD = ts => ts ? Utilities.formatDate(new Date(ts), Session.getScriptTimeZone(), 'dd.MM.yyyy') : '—';
+  list.sort((a, b) => (a.dueAt || 9e15) - (b.dueAt || 9e15));
+  const sum = list.reduce((x, d) => x + d.amount, 0), late = list.filter(d => d.dueAt && d.dueAt < now);
+  return '<h3>🧾 Długi pacjentów — ' + list.length + ' (razem ' + sum.toFixed(2).replace('.', ',') + ' zł' + (late.length ? ', po terminie: <span style="color:#c62828">' + late.length + '</span>' : '') + ')</h3>' +
+    '<table border="1" cellpadding="6" style="border-collapse:collapse;font-size:13px"><tr><th>Pacjent</th><th>Telefon</th><th>Za co</th><th>Lekarz</th><th>Kwota</th><th>Termin</th></tr>' +
+    list.map(d => '<tr><td><b>' + esc_(d.patient) + '</b></td><td>' + esc_(d.phone) + '</td><td>' + esc_(d.description) + '</td><td>' + esc_(d.person) + '</td><td>' +
+      d.amount.toFixed(2).replace('.', ',') + ' zł</td><td' + (d.dueAt && d.dueAt < now ? ' style="color:#c62828"' : '') + '>' + fmtD(d.dueAt) + '</td></tr>').join('') + '</table>';
+}
+
 function dailyReport() {
   if (!runningAsReception_()) return; // raport wysyła tylko wyzwalacz konta recepcji (bez duplikatów)
   const s = getSettings_();
@@ -1315,7 +1341,7 @@ function dailyReport() {
     '<p>Otwartych spraw: <b>' + open.length + '</b>, zaległych: <b style="color:#c62828">' + overdue.length +
     '</b>, bez ruchu ponad ' + (s.staleHours || 48) + ' godz.: <b>' + stale.length + '</b>, zamknięto w 7 dni: <b>' + closedWeek.length + '</b>.</p>' +
     table('⏰ Zaległe', overdue) + table('🧊 Zawieszone bez ruchu', stale) +
-    questionsHtml_(open) +
+    questionsHtml_(open) + patientDebtsHtml_(now) +
     '<p><a href="' + ScriptApp.getService().getUrl() + '">Otwórz tablicę</a></p></div>';
 
   MailApp.sendEmail({
