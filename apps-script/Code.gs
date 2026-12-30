@@ -10,7 +10,7 @@
  */
 
 /** Wersja kodu — ta sama musi być w Index.html (tablica ostrzeże, jeśli się różnią). */
-const APP_VERSION = '2026-12-30.4';
+const APP_VERSION = '2026-12-30.5';
 
 const SHEET_TASKS = 'Sprawy';
 const SHEET_SHIFTS = 'Zmiany';
@@ -694,6 +694,25 @@ function processCalls_(fresh) {
       });
     });
   });
+  // Wychodzące, którego mail przyszedł PÓŹNIEJ niż „Koniec rozmowy” (MacroDroid czasem się spóźnia): wcześniej zapisany
+  // „Koniec rozmowy” był jako rozmowa przychodząca — to w rzeczywistości koniec tego wychodzącego, ukrywamy duplikat
+  fresh.filter(i => i.source === 'call_out').forEach(oc => {
+    old.filter(x => x.source === 'call_in' && x.status === 'log' && !x.tags && /^CRM\s+(ROZMOWA|KONIEC)/i.test(x.subject || '') && same(x, oc) &&
+      x.receivedAt >= oc.receivedAt - 2 * 6e4 && x.receivedAt <= oc.receivedAt + 3 * 36e5 &&
+      // między nimi nie było innego telefonu (połączenia się nie nakładają)
+      !old.concat(fresh).some(y => y !== x && y !== oc && /^call/.test(y.source) && y.status !== 'dup' &&
+        y.receivedAt > Math.min(oc.receivedAt, x.receivedAt) && y.receivedAt < Math.max(oc.receivedAt, x.receivedAt)))
+      .forEach(x => {
+        x.status = 'dup';
+        touch(x);
+        oc.text = 'Połączenie zakończone o ' + hm(Math.max(x.receivedAt, oc.receivedAt));
+        // „rozmowa przychodząca” mogła zamknąć nieodebrane jako „dodzwonił się” — teraz zamknie je to wychodzące
+        old.filter(y => y.source === 'call' && y.status === 'done' && y.handledBy === BOT && y.handledAt === x.receivedAt).forEach(y => {
+          y.status = 'new'; y.handledBy = ''; y.handledAt = ''; y.note = '';
+          touch(y);
+        });
+      });
+  });
   // ---- Korespondencja: kolejne maile od jednej osoby (7 dni) i SMS-y z jednego numeru (12 godz.) = JEDNA pozycja
   const fmtD = ts => Utilities.formatDate(new Date(ts), Session.getScriptTimeZone(), 'dd.MM HH:mm');
   const CONV = {
@@ -756,7 +775,7 @@ function processCalls_(fresh) {
       // Koniec rozmowy: jeśli wcześniej (do 3 godz.) było „wychodzące” na ten numer bez zakończenia — to jego koniec
       const e9 = digits_(i.phone).slice(-9);
       const outOpen = e9.length !== 9 ? null : old.concat(fresh).filter(x => x !== i && !x.drop && x.source === 'call_out' &&
-        digits_(x.phone).slice(-9) === e9 && x.receivedAt <= i.receivedAt && x.receivedAt > i.receivedAt - 3 * 36e5 &&
+        digits_(x.phone).slice(-9) === e9 && x.receivedAt <= i.receivedAt + 2 * 6e4 && x.receivedAt > i.receivedAt - 3 * 36e5 &&
         !/zakończon/i.test(x.text || '')).sort((a, b) => b.receivedAt - a.receivedAt)[0];
       if (outOpen) {
         outOpen.text = 'Połączenie zakończone o ' + hm(i.receivedAt);
