@@ -25,6 +25,55 @@ def rodzaj(name):
     return 'akcesoria' if any(w in t for w in AKCESORIA) else 'usługa'
 
 TEMPLATE = os.path.join(HERE, 'Zvity_kliniki.xlsx')
+BASE = getattr(sys, '_MEIPASS', HERE)   # w aplikacji (PyInstaller) pliki leżą w folderze aplikacji
+
+
+def znajdz_node():
+    cands = [os.environ.get('RAPORTY_NODE'), os.path.join(BASE, 'node', 'node.exe'), os.path.join(BASE, 'node', 'node'),
+             shutil.which('node')]
+    for c in cands:
+        if c and os.path.exists(c):
+            return c
+    raise RuntimeError('Nie znaleziono Node.js (powinien być w folderze aplikacji).')
+
+
+def znajdz_soffice():
+    cands = [os.environ.get('RAPORTY_SOFFICE'), shutil.which('soffice'), shutil.which('libreoffice'),
+             r'C:\Program Files\LibreOffice\program\soffice.exe', r'C:\Program Files (x86)\LibreOffice\program\soffice.exe',
+             '/Applications/LibreOffice.app/Contents/MacOS/soffice', '/usr/bin/soffice', '/usr/lib/libreoffice/program/soffice']
+    for c in cands:
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def lo_convert(src, fmt, outdir):
+    """LibreOffice bez okna: konwersja (xlsx → xlsx przelicza formuły, xlsx → pdf drukuje). Osobny profil, by nie kolidować z otwartym LibreOffice."""
+    soffice = znajdz_soffice()
+    if not soffice:
+        raise RuntimeError('Nie znaleziono LibreOffice. Proszę zainstalować bezpłatny LibreOffice: https://www.libreoffice.org/download/')
+    profile = os.path.join(tempfile.gettempdir(), 'raporty_kliniki_lo_profile')
+    prof_url = 'file:///' + profile.replace('\\', '/').lstrip('/')
+    flags = 0x08000000 if os.name == 'nt' else 0   # CREATE_NO_WINDOW
+    subprocess.run([soffice, f'-env:UserInstallation={prof_url}', '--headless', '--norestore', '--calc', '--convert-to', fmt, '--outdir', outdir, src],
+                   capture_output=True, timeout=1800, creationflags=flags)
+    out = os.path.join(outdir, os.path.splitext(os.path.basename(src))[0] + '.' + fmt.split(':')[0])
+    if not os.path.exists(out):
+        raise RuntimeError('LibreOffice nie utworzył pliku ' + os.path.basename(out))
+    return out
+
+
+def przelicz_kopie(path_xlsx, outdir):
+    """Kopia skoroszytu z policzonymi wartościami (do porównań i podglądu)."""
+    tmp = tempfile.mkdtemp()
+    src = os.path.join(tmp, 'wartosci.xlsx')
+    shutil.copy(path_xlsx, src)
+    out = lo_convert(src, 'xlsx', os.path.join(tmp, 'out'))
+    os.makedirs(outdir, exist_ok=True)
+    dst = os.path.join(outdir, os.path.basename(path_xlsx))
+    shutil.move(out, dst)
+    shutil.rmtree(tmp, ignore_errors=True)
+    return dst
 REPORT_SHEETS = ('Raport', 'Rok', 'Instrukcja', 'Інструкція', 'Należności')
 # kolumny wprowadzania (czyszczone z danych demo w nowym szablonie)
 INPUTS = {"Візити": "ACDEFGHIJKLMNRST", "Банк": "ACDEFGJKL", "Фактури": "ABCDEFGHKNO", "Витрати": "ACEFGHI", "Персонал": "ACDEF",
@@ -47,7 +96,7 @@ def is_formula(v):
     return isinstance(v, str) and v.startswith('=')
 
 
-def prepare_workbook(previous, month, path_out):
+def prepare_workbook(previous, month, path_out, settings=None):
     """Nowy skoroszyt z aktualnego szablonu + ustawienia i dane z poprzedniego raportu."""
     wb = load_workbook(TEMPLATE)
     for name, cols in INPUTS.items():
@@ -59,7 +108,8 @@ def prepare_workbook(previous, month, path_out):
                     c.value = None
     if previous:
         old = load_workbook(previous)
-        copy_settings(old, wb)
+        if not settings:
+            copy_settings(old, wb)
         for ws in old.worksheets:   # dane historyczne: arkusze danych 1:1 (kolumny w szablonie tylko dochodzą na końcu)
             if ws.title not in INPUTS or ws.title not in wb.sheetnames:
                 continue
@@ -71,11 +121,13 @@ def prepare_workbook(previous, month, path_out):
                     tgt = new.cell(row=c.row, column=c.column)
                     if not is_formula(tgt.value):
                         tgt.value = c.value
-    else:   # pierwszy raz: bez demonstracyjnych lekarzy
+    elif not settings:   # pierwszy raz: bez demonstracyjnych lekarzy
         dv = wb['Довідники']
         for r in range(4, 21):
             for col in range(1, 5):
                 dv.cell(row=r, column=col).value = None
+    if settings:
+        copy_settings(load_workbook(settings), wb)
     wb['Налаштування']['B3'] = datetime.date(month.year, month.month, 1)
     wb.save(path_out)
 
@@ -137,6 +189,35 @@ def copy_settings(old, wb):
             add = [a for a in extra[k] if _norm(a) not in map(_norm, cur)]
             if add:
                 n[f'D{r}'].value = '; '.join(cur + add)
+
+
+def apply_korekty(path_xlsx, settings):
+    """Arkusz «Korekty faktur» w pliku ustawień: miesiąc kosztu / kategoria dla wybranych faktur."""
+    if not settings:
+        return 0
+    sw = load_workbook(settings, data_only=True)
+    if 'Korekty faktur' not in sw.sheetnames:
+        return 0
+    kor = [r for r in sw['Korekty faktur'].iter_rows(min_row=2, values_only=True) if r and r[0]]
+    if not kor:
+        return 0
+    wb = load_workbook(path_xlsx)
+    f = wb['Фактури']
+    n = 0
+    for r in range(2, MAXROW):
+        num = f.cell(r, 1).value
+        if num is None:
+            continue
+        for k in kor:
+            if _norm(k[0]) != _norm(num) or (len(k) > 1 and k[1] and _norm(k[1]) not in _norm(f.cell(r, 3).value)):
+                continue
+            if len(k) > 2 and k[2]:
+                f.cell(r, 15).value = k[2]
+            if len(k) > 3 and k[3]:
+                f.cell(r, 7).value = k[3]
+            n += 1
+    wb.save(path_xlsx)
+    return n
 
 
 def export_json(path_xlsx):
@@ -206,9 +287,11 @@ def write_back(path_xlsx, sheets):
 
 def recalc(path_xlsx):
     found = glob.glob('/root/.claude/skills/**/xlsx/scripts/recalc.py', recursive=True)
-    if not found:
-        print('⚠ Nie znaleziono recalc.py — wartości przeliczy Excel / Google przy otwarciu; PDF będzie pusty.')
-        return False
+    if not found:   # na laptopie: Excel / Google przeliczą formuły przy otwarciu; PDF liczy LibreOffice sam
+        wb = load_workbook(path_xlsx)
+        wb.calculation.fullCalcOnLoad = True
+        wb.save(path_xlsx)
+        return True
     res = subprocess.run([sys.executable, found[0], path_xlsx, '1200'], capture_output=True, text=True)
     print(res.stdout.strip()[:400])
     return True
@@ -219,16 +302,38 @@ def render_pdf(path_xlsx, out_pdf):
     copy = os.path.join(tmp, os.path.basename(out_pdf).replace('.pdf', '.xlsx'))
     wb = load_workbook(path_xlsx)
     for ws in wb.worksheets:
-        if ws.title not in ('Raport', 'Należności', 'Koszty bez faktury'):
+        if ws.title not in ('Raport', 'Zmiany', 'Należności', 'Koszty bez faktury') or (ws.title == 'Zmiany' and ws.max_row < 2):
             ws.sheet_state = 'hidden'
             ws.print_area = None
     wb.active = wb.sheetnames.index('Raport')
     wb.save(copy)
-    soffice = glob.glob('/root/.claude/skills/**/xlsx/scripts/office/soffice.py', recursive=True)
-    cmd = [sys.executable, soffice[0]] if soffice else ['soffice']
-    subprocess.run(cmd + ['--headless', '--convert-to', 'pdf', copy, '--outdir', tmp], capture_output=True)
-    shutil.move(copy.replace('.xlsx', '.pdf'), out_pdf)
+    shutil.move(lo_convert(copy, 'pdf', tmp), out_pdf)
     shutil.rmtree(tmp, ignore_errors=True)
+
+
+def zbuduj(month, paths, previous, xlsx_out, settings=None):
+    """Skoroszyt raportu za miesiąc (bez PDF). Zwraca listę komunikatów importu."""
+    os.makedirs(os.path.dirname(os.path.abspath(xlsx_out)), exist_ok=True)
+    work = tempfile.mkdtemp()
+    try:
+        prepare_workbook(previous, month, xlsx_out, settings)
+        files, notes = read_inputs(paths)
+        json.dump(export_json(xlsx_out), open(os.path.join(work, 'wb.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+        json.dump(files, open(os.path.join(work, 'files.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+        flags = 0x08000000 if os.name == 'nt' else 0
+        res = subprocess.run([znajdz_node(), os.path.join(BASE, 'silnik', 'import_runner.js'), os.path.join(work, 'wb.json'),
+                              os.path.join(work, 'files.json'), month.strftime('%Y-%m'), os.path.join(work, 'out.json')],
+                             capture_output=True, text=True, encoding='utf-8', creationflags=flags)
+        if res.returncode:
+            raise RuntimeError('Import nie powiódł się:\n' + res.stderr[-2000:])
+        out = json.load(open(os.path.join(work, 'out.json'), encoding='utf-8'))
+        write_back(xlsx_out, out['sheets'])
+        n = apply_korekty(xlsx_out, settings)
+        log = notes + out['log'] + ([f'Korekty faktur z ustawień: {n}'] if n else [])
+        recalc(xlsx_out)
+        return log
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def main():
@@ -236,31 +341,18 @@ def main():
     ap.add_argument('--miesiac', required=True, help='RRRR-MM, np. 2026-11')
     ap.add_argument('--pliki', required=True, nargs='+', help='folder z plikami lub lista plików')
     ap.add_argument('--poprzedni', help='raport z poprzedniego miesiąca (XLSX)')
+    ap.add_argument('--ustawienia', help='plik Ustawienia_kliniki.xlsx (lekarze, %, reguły, korekty faktur)')
     ap.add_argument('--wyjscie', default='.', help='folder wynikowy')
     a = ap.parse_args()
     month = datetime.date(*map(int, a.miesiac.split('-')), 1)
     paths = []
     for p in a.pliki:
         paths += sorted(glob.glob(os.path.join(p, '*'))) if os.path.isdir(p) else [p]
-    os.makedirs(a.wyjscie, exist_ok=True)
     base = os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.xlsx')
-    work = tempfile.mkdtemp()
-    prepare_workbook(a.poprzedni, month, base)
-    files, notes = read_inputs(paths)
-    json.dump(export_json(base), open(os.path.join(work, 'wb.json'), 'w'), ensure_ascii=False)
-    json.dump(files, open(os.path.join(work, 'files.json'), 'w'), ensure_ascii=False)
-    res = subprocess.run(['node', os.path.join(HERE, 'silnik', 'import_runner.js'), os.path.join(work, 'wb.json'),
-                          os.path.join(work, 'files.json'), a.miesiac, os.path.join(work, 'out.json')], capture_output=True, text=True)
-    if res.returncode:
-        sys.exit('Import nie powiódł się:\n' + res.stderr[-2000:])
-    out = json.load(open(os.path.join(work, 'out.json')))
-    write_back(base, out['sheets'])
-    log = notes + out['log']
-    open(os.path.join(a.wyjscie, f'Log_importu_{a.miesiac}.txt'), 'w').write('\n'.join(log))
+    log = zbuduj(month, paths, a.poprzedni, base, a.ustawienia)
+    open(os.path.join(a.wyjscie, f'Log_importu_{a.miesiac}.txt'), 'w', encoding='utf-8').write('\n'.join(log))
     print('\n'.join(log))
-    if recalc(base):
-        render_pdf(base, os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.pdf'))
-    shutil.rmtree(work, ignore_errors=True)
+    render_pdf(base, os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.pdf'))
     print('Gotowe:', base)
 
 

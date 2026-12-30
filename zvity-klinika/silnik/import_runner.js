@@ -15,7 +15,8 @@ files.forEach(f => {
       : f.sheets.map(s => ({ name: s.name, rows: s.rows.map(r => r.map(revive)) }));
     log.push(ctx.importujArkusze_(f.file, sh, f.type || 'AUTO', monthDate));
   } catch (e) {
-    log.push('❌ ' + f.file + ': ' + e.message);
+    const nieznany = /жодної таблиці|розпізнати тип|не знайдено обов/i.test(e.message);
+    log.push((nieznany ? 'ℹ pominięto (ten raport nie jest używany): ' : '❌ ') + f.file + (nieznany ? '' : ': ' + e.message));
   }
 });
 try { log.push('Należności: ' + ctx.listaNaleznosci_() + ' pozycji'); } catch (e) { log.push('❌ Należności: ' + e.message); }

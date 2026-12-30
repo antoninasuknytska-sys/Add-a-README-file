@@ -48,9 +48,65 @@ def parse_text(text):
     return tx, opening, closing
 
 
+def parse_text_plain(text):
+    """Tekst z pypdf (bez układu kolumn): opis w pierwszym wierszu, potem kontrahent, potem wiersz «kwota saldo»."""
+    lines = [l.replace('\u00a0', ' ').replace('\u00ad', '-').rstrip() for l in text.split('\n')]
+    tx, cur, prev, opening, closing = [], None, None, None, None
+    only_nums = re.compile(r'^[\s\d.,\-]*\d,\d{2}\s*$')
+    for line in lines:
+        st = line.strip()
+        if not st:
+            continue
+        if 'Saldo początkowe' in st:
+            found = re.findall(NUM, st)
+            if found:
+                prev = opening = _num(found[-1])
+            continue
+        if 'Saldo końcowe' in st:
+            found = re.findall(NUM, st)
+            if found:
+                closing = _num(found[-1])
+            cur = None
+            continue
+        if 'Erste Bank' in st or 'Dokument pochodzi' in st or st.startswith('DATA '):
+            continue
+        m = re.match(r'^(\d{4}-\d{2}-\d{2})\s+(\d{4}-\d{2}-\d{2})\s+(.*)$', st)
+        if m and prev is not None:
+            cur = {'date': m.group(1), 'amount': None, 'balance': None, 'desc': m.group(3).strip(), 'more': []}
+            tx.append(cur)
+            continue
+        if cur is None:
+            continue
+        if cur['balance'] is None and only_nums.match(st):
+            nums = [_num(x) for x in re.findall(NUM, st)]
+            # wiersz «kwota saldo»: pierwsza liczba = |saldo − poprzednie saldo| (inaczej to dalszy ciąg opisu, np. «3550,00 -42,09»)
+            if len(nums) >= 2 and abs(abs(nums[0]) - abs(nums[-1] - prev)) < 0.005:
+                cur['amount'], cur['balance'], prev = round(nums[-1] - prev, 2), nums[-1], nums[-1]
+                continue
+        if cur['balance'] is None and len(cur['more']) < 3:
+            cur['more'].append(re.sub(r'\s{2,}', ' ', st))
+    tx = [t for t in tx if t['balance'] is not None]
+    for t in tx:   # opis: wiersz «58.50 PLN Allegro» to część opisu, kontrahent zostaje pierwszy
+        t['desc'] = re.sub(r'\s{2,}', ' ', t['desc'])
+    return tx, opening, closing
+
+
+def _pdf_text_layout(path):
+    try:
+        return subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, check=True).stdout.decode('utf-8', 'replace')
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def parse_pdf(path):
-    text = subprocess.run(['pdftotext', '-layout', path, '-'], capture_output=True, check=True).stdout.decode('utf-8', 'replace')
-    tx, opening, closing = parse_text(text)
+    tx, opening, closing = [], None, None
+    text = _pdf_text_layout(path)
+    if text:
+        tx, opening, closing = parse_text(text)
+    if not tx:   # bez programu pdftotext (np. w aplikacji na laptopie): czysty Python
+        from pypdf import PdfReader
+        text = '\n'.join(page.extract_text() or '' for page in PdfReader(path).pages)
+        tx, opening, closing = parse_text_plain(text)
     if not tx:
         raise ValueError('Nie rozpoznano operacji w PDF (obsługiwany układ: Erste / Santander «Mini Firma»).')
     if closing is not None and abs(tx[-1]['balance'] - closing) > 0.01:
