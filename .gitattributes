@@ -1,0 +1,3 @@
+zvity-klinika/tests/samples/** -text
+*.gs text eol=lf
+*.js text eol=lf
