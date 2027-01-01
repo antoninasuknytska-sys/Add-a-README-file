@@ -20,7 +20,7 @@ import bank_pdf  # noqa: E402
 from openpyxl import load_workbook  # noqa: E402
 from openpyxl.styles import PatternFill, Border, Side, Font, Alignment  # noqa: E402
 
-WERSJA = '1.0'
+WERSJA = '1.1'   # zmiana wersji = przeliczenie wszystkich miesięcy
 USTAWIENIA = 'Ustawienia_kliniki.xlsx'
 FIOLET = PatternFill('solid', fgColor='E9DDF7', bgColor='E9DDF7')
 FIOLET_RAMKA = Side(style='medium', color='8E44AD')
@@ -156,8 +156,24 @@ def utworz_ustawienia(path):
         if ws.title not in keep:
             wb.remove(ws)
     dodaj_korekty(wb)
+    R.polonizacja.polonizuj(wb)
     wb.save(path)
     os.remove(tmp)
+
+
+def spolszcz_ustawienia(path, kopia_dir):
+    """Plik ustawień z ukraińskimi nazwami arkuszy (wersja 1.0) → polski; kopia starego pliku lokalnie."""
+    try:
+        wb = load_workbook(path)
+        if 'Довідники' not in wb.sheetnames:
+            return False
+        os.makedirs(kopia_dir, exist_ok=True)
+        shutil.copy(path, os.path.join(kopia_dir, 'Ustawienia_kliniki_przed_spolszczeniem.xlsx'))
+        R.polonizacja.polonizuj(wb)
+        wb.save(path)
+        return True
+    except (OSError, PermissionError):
+        return False
 
 
 def dodaj_korekty(wb):
@@ -332,6 +348,8 @@ class Aplikacja:
         if not os.path.exists(ust):
             self.log('Tworzę plik ustawień: ' + USTAWIENIA + ' (proszę uzupełnić lekarzy i % w arkuszu «Довідники»)')
             utworz_ustawienia(ust)
+        if spolszcz_ustawienia(ust, self.dane):
+            self.log('Plik ustawień przetłumaczony na polski (stara wersja zapisana w danych aplikacji).')
         po_mies, rejestry, pominiete = przypisz_miesiace(self.folder)
         for p, why in pominiete:
             if p not in self.zgloszone:
@@ -374,7 +392,13 @@ class Aplikacja:
         y, mm = map(int, m.split('-'))
         xlsx = os.path.join(self.raporty, f'Raport_kliniki_{m}.xlsx')
         pdf = xlsx[:-5] + '.pdf'
-        prev = os.path.join(self.raporty, f'Raport_kliniki_{poprzedni(m)}.xlsx')
+        wewn_dir = os.path.join(self.dane, 'wewnetrzne')   # wersje robocze silnika (ciągłość miesięcy)
+        wewn = os.path.join(wewn_dir, f'Raport_kliniki_{m}.xlsx')
+        prev = os.path.join(wewn_dir, f'Raport_kliniki_{poprzedni(m)}.xlsx')
+        if not os.path.exists(prev):   # raporty z wersji 1.0 leżały tylko w «Raporty»
+            stary = os.path.join(self.raporty, f'Raport_kliniki_{poprzedni(m)}.xlsx')
+            if os.path.exists(stary) and 'Налаштування' in load_workbook(stary, read_only=True).sheetnames:
+                prev = stary
         self.log(f'— {m}: przeliczam ({len(pliki)} plików)…')
         nowy_tmp = os.path.join(self.dane, f'nowy_{m}.xlsx')
         os.makedirs(self.dane, exist_ok=True)
@@ -397,7 +421,8 @@ class Aplikacja:
         kiedy = time.strftime('%d.%m.%Y %H:%M')
         if stare_kopia:
             zaznacz_zmiany(nowy_tmp, zmiany, kiedy)
-            self.log(f'   zmian względem poprzedniej wersji: {len(zmiany)} (zaznaczone na fioletowo, arkusz «Zmiany»)')
+            self.log(f'   zmian względem poprzedniej wersji: {len(zmiany)} (zaznaczone na fioletowo, arkusz «Zmiany»)' if zmiany
+                     else '   liczby bez zmian względem poprzedniej wersji')
         # archiwum poprzedniej wersji, nowa wersja na miejsce
         for src in (xlsx, pdf):
             if os.path.exists(src):
@@ -416,7 +441,10 @@ class Aplikacja:
             stare_w = sorted(n for n in os.listdir(self.archiwum) if n.startswith(f'Raport_kliniki_{m}_'))
             for n in stare_w[:-6]:   # zostają 3 ostatnie wersje (xlsx + pdf)
                 os.remove(os.path.join(self.archiwum, n))
-        shutil.move(nowy_tmp, xlsx)
+        os.makedirs(wewn_dir, exist_ok=True)
+        shutil.move(nowy_tmp, wewn)
+        for t in R.wersja_polska(wewn, xlsx):
+            self.log(f'   ⚠ tekst bez tłumaczenia: {t}')
         os.makedirs(wart_dir, exist_ok=True)
         shutil.move(nowe_wart, stare)
         if stare_kopia:

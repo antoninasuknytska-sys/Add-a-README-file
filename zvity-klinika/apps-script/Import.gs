@@ -425,7 +425,7 @@ function mapRecords(type, rows, header, opts) {
       if (SUMY.some(function (w) { return nc.indexOf(w) === 0; }) || nc === '--') { skipped++; continue; }
       var d5 = parseDate(g(row, 'date')) || opts.month || null;
       var cost = parseNumber(g(row, 'cost'));
-      if (!d5 || cost === null) { skipped++; if (!d5) warnings.push('Google Ads: у файлі немає дат — вкажіть місяць звіту при завантаженні.'); continue; }
+      if (!d5 || cost === null) { skipped++; if (!d5) warnings.push('Google Ads: w pliku brak dat — nie wiadomo, którego miesiąca dotyczy.'); continue; }
       if (!camp && m.date === undefined) { skipped++; continue; }
       rec = { date: d5, campaign: camp || '(усі кампанії)', impressions: parseNumber(g(row, 'impressions')) || 0,
         clicks: parseNumber(g(row, 'clicks')) || 0, cost: cost, conversions: parseNumber(g(row, 'conversions')) || 0 };
@@ -483,7 +483,7 @@ function mapRecords(type, rows, header, opts) {
     } else if (type === 'FSTATUS') {
       var raw9 = str(g(row, 'status')), c9 = parseNumber(g(row, 'count'));
       if (!raw9 || c9 === null) { skipped++; continue; }
-      if (!opts.month) { skipped++; warnings.push('Status wizyt: у файлі немає місяця — вкажіть «Місяць звіту» при завантаженні.'); continue; }
+      if (!opts.month) { skipped++; warnings.push('Status wizyt: w pliku brak miesiąca — nie wiadomo, którego miesiąca dotyczy.'); continue; }
       var st9 = mapStatus(raw9, opts.statusRules || []);
       if (st9 === 'Пропустити') st9 = 'Заплановано';
       rec = { month: opts.month, raw: raw9, status: st9 || raw9, count: c9 };
@@ -506,9 +506,9 @@ function mapRecords(type, rows, header, opts) {
     }
     if (rec) recs.push(rec);
   }
-  if (staleStatus) warnings.push('Позицій з сумою, але статусом «niepotwierdzona/potwierdzona» (пораховано як виконані): ' + staleStatus + '. Варто оновлювати статус візиту у Felgdent.');
+  if (staleStatus) warnings.push('Pozycje z kwotą, ale statusem «niepotwierdzona/potwierdzona» (policzone jako wykonane): ' + staleStatus + '. Warto aktualizować status wizyty w Felgdent.');
   var u = Object.keys(unknownStatuses);
-  if (u.length) warnings.push('Невідомі статуси візитів (додайте на аркуш «Імпорт-налаштування»): ' + u.join(', '));
+  if (u.length) warnings.push('Nieznane statusy wizyt (dopisz w arkuszu «Ustawienia importu»): ' + u.join(', '));
   return { records: recs, skipped: skipped, warnings: warnings.filter(function (w, i, a) { return a.indexOf(w) === i; }) };
 }
 

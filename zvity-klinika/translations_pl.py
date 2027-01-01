@@ -75,7 +75,7 @@ PLAIN = {
     "Онлайн-платформи": "Platformy online", "Записів": "Rezerwacje", "Скасовано / неявки": "Odwołane / nieobecne",
     "Вартість платформи": "Koszt platformy", "Ціна нового пацієнта": "Koszt nowego pacjenta",
     "7. КРІСЛА ПРОСТОЮЮТЬ? ПАЦІЄНТИ ПОВЕРТАЮТЬСЯ?": "7. CZY FOTELE STOJĄ PUSTE? CZY PACJENCI WRACAJĄ?",
-    "Доступно годин крісел (крісла × години × дні)": "Dostępne godziny foteli (fotele × godziny × dni)",
+    "Доступно годин крісел": "Dostępne godziny foteli (z ustawień lub fotele × godziny × dni)",
     "Зайнято годин (виконані візити)": "Zajęte godziny (odbyte wizyty)", "Завантаження крісел, %": "Obłożenie foteli, %",
     "Вільних годин крісел": "Wolne godziny foteli", "Неявки + скасування, %": "Nieobecności + odwołania, %",
     "Втрачена виручка через неявки/скасування": "Utracony przychód (nieobecności/odwołania)",

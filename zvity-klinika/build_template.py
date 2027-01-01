@@ -121,6 +121,14 @@ c = st["B10"]; c.fill = INP; c.font = font(color="0000FF"); c.border = BOX
 st["E10"] = "Якщо вписати посилання на вашу Google-таблицю з фактурами, скрипт щоночі сам забиратиме з неї всі аркуші (напр. «102026», «112026»)."
 st["E10"].font = font(italic=True, color="666666")
 
+st["G2"] = "DOSTĘPNE GODZINY FOTELI (jeśli znane)"; st["G2"].font = font(bold=True, size=11)
+header(st, 3, ["Miesiąc (np. 01.10.2026)", "Godziny foteli razem"], 7)
+for r_ in range(4, 28):
+    for col_ in (7, 8):
+        c = st.cell(row=r_, column=col_); c.fill = INP; c.font = font(color="0000FF"); c.border = BOX
+    st.cell(row=r_, column=7).number_format = MON; st.cell(row=r_, column=8).number_format = "0"
+st["G28"] = "Jeśli miesiąc jest w tabeli, raport bierze te godziny zamiast wyliczenia (fotele × godziny × dni robocze)."
+st["G28"].font = font(italic=True, color="666666", size=9)
 st["A11"] = "ПОРОГИ КОЛЬОРІВ (зелений / оранжевий / червоний)"; st["A11"].font = font(bold=True, size=12)
 header(st, 12, ["Показник", "ЗЕЛЕНИЙ (добре), якщо", "ОРАНЖЕВИЙ (середньо), якщо", "Напрям", "Пояснення"])
 TH_DEF = [
@@ -146,7 +154,7 @@ for i, (k, lbl, g, m, d, fmt, note) in enumerate(TH_DEF):
     st.cell(row=r, column=4, value="більше = краще" if d == "hi" else "менше = краще").font = font(color="666666")
     st.cell(row=r, column=5, value=note).font = font(italic=True, color="666666")
     st.cell(row=r, column=2).fill = fill(GOOD_F); st.cell(row=r, column=3).fill = fill(MID_F)
-widths(st, {"A": 58, "B": 18, "C": 18, "D": 16, "E": 70})
+widths(st, {"A": 58, "B": 18, "C": 18, "D": 16, "E": 70, "F": 3, "G": 24, "H": 20})
 
 def th_helper(ws, col0=16, row0=4):
     """Копія порогів на тому ж аркуші (Google Таблиці не дозволяють умовному форматуванню посилатися на інші аркуші)."""
@@ -752,6 +760,19 @@ for i in range(2, N + 1):
     on.cell(row=i, column=2).fill = CALC
 cf_text(on, f"G2:G{N}", 'IF($G2="Виконано","добре",IF($G2="Скасовано","середньо",IF($G2="Неявка","погано","")))')
 
+# --- Booksy: raport zbiorczy (business-performance-report) ---
+bk = wb.create_sheet("Booksy")
+BK = "'Booksy'!"
+header(bk, 1, ["Miesiąc", "Wskaźnik", "Wartość"], 1)
+header(bk, 1, ["Data i godzina", "Miesiąc", "Kategoria", "Usługa", "Klient", "Pracownik", "Czas, godz.", "Wartość, zł", "ID rezerwacji"], 5)
+widths(bk, {"A": 11, "B": 44, "C": 12, "D": 3, "E": 16, "F": 10, "G": 26, "H": 40, "I": 24, "J": 18, "K": 10, "L": 12, "M": 14})
+bk.freeze_panes = "A2"; bk.row_dimensions[1].height = 30
+for i in range(2, 1001):
+    bk.cell(row=i, column=1).number_format = MON; bk.cell(row=i, column=6).number_format = MON
+    bk.cell(row=i, column=5).number_format = "dd.mm.yyyy hh:mm"; bk.cell(row=i, column=12).number_format = ZL
+BKA, BKB, BKC = f"{BK}$A$2:$A$1000", f"{BK}$B$2:$B$1000", f"{BK}$C$2:$C$1000"
+BK_ROWS = f"ROW({BKA})"
+
 ga = wb.create_sheet("Google Ads")
 GA = "'Google Ads'!"
 header(ga, 1, ["Дата (або 1-ше число місяця)", "Місяць (авто)", "Кампанія", "Покази", "Кліки", "Вартість, zł", "Конверсії (дзвінки / заявки)", "Ключ імпорту"])
@@ -837,7 +858,11 @@ def opex_all(m): return "(" + "+".join(grp(m, f'"{g}"') for g in P8) + f"+{unall
 def lab_total(m): return f"{lab(m)}+{grp(m, chr(34)+'Лабораторія (технік)'+chr(34))}"
 def prep_total(m): return f"{prep(m)}+{grp(m, chr(34)+'Спецпрепарати / імпланти'+chr(34))}"
 def staff_total(m): return f"{staff_cost(m)}+{grp(m, chr(34)+'Персонал погодинно'+chr(34))}"
-def cap(m): return f'({S}$B$4*{S}$B$5*(NETWORKDAYS({m},DATE(YEAR({m}),MONTH({m})+1,0))+{S}$B$6))'
+def cap(m):
+    calc = f'{S}$B$4*{S}$B$5*(NETWORKDAYS({m},DATE(YEAR({m}),MONTH({m})+1,0))+{S}$B$6)'
+    gg, hh = f"{S}$G$4:$G$27", f"{S}$H$4:$H$27"
+    known = f'SUMIFS({hh},{gg},">="&{m},{gg},"<"&DATE(YEAR({m}),MONTH({m})+1,1))'
+    return f'(IF({known}>0,{known},{calc}))'
 def ads_cost(m): return f'SUMIFS({GF},{GB},{m})'
 def noncash(m): return "(" + "+".join(f'SUMIFS({VI},{VB},{m},{VM},{OK},{VL},"{p}")' for p in NONCASH) + ")"
 
@@ -852,6 +877,7 @@ db["A2"] = "Звітний місяць:"; db["A2"].font = font(bold=True)
 db["B2"] = f"={MCUR}"; db["B2"].number_format = MON; db["B2"].font = font(bold=True, size=12)
 db["C2"] = "порівняння з:"; db["C2"].font = font(italic=True, color="666666"); db["C2"].alignment = Alignment(horizontal="right")
 db["D2"] = f"={MPREV}"; db["D2"].number_format = MON; db["D2"].font = font(italic=True, color="666666")
+db["P2"] = f"=IF({rev('$D$2')}>0,1,0)"; db["P2"].font = font(color="FFFFFF", size=8)   # 1 = są dane za poprzedni miesiąc
 db["F2"] = "Місяць змінюється на аркуші «Налаштування»"; db["F2"].font = font(italic=True, color="999999", size=9)
 db["A3"] = "Кольори:"; db["A3"].font = font(bold=True)
 for col, txt, (bg, tx) in (("B", "ДОБРЕ", (GOOD_F, GOOD_T)), ("C", "СЕРЕДНЬО", (MID_F, MID_T)), ("D", "ПОГАНО", (BAD_F, BAD_T))):
@@ -867,6 +893,9 @@ CHECKS = 8
 PL0 = C0 + CHECKS + 4   # заголовок P&L
 NP = PL0 + 17     # рядок чистого прибутку
 
+# czy za poprzedni miesiąc są dane (wizyty z Felgdent)? bez nich kolumny «poprzedni miesiąc» pokazują «-»
+PV = "$P$2"
+def pv(f, empty="0"): return f"=IF({PV}=1,{f[1:] if f.startswith('=') else f},{empty})"
 # 1. KPI
 section(db, K0, "1. ГОЛОВНЕ ЗА 5 СЕКУНД")
 header(db, K0 + 1, ["Показник", "Виручка", "Чистий прибуток", "Рентабельність", "Візитів (виконано)", "Нових пацієнтів", "Середній чек",
@@ -884,9 +913,9 @@ PPF = '+0.0" п.п.";-0.0" п.п.";"0"'
 for j, (fc, fp) in enumerate(zip(kpi(M, "B"), kpi(Pm, "C"))):
     col = L(2 + j)
     put(db, f"{col}{rT}", fc, kfmt[j], bold=True, align="center", size=13)
-    put(db, f"{col}{rP}", fp, kfmt[j], align="center", color="666666")
-    if kfmt[j] == PCT: put(db, f"{col}{rC}", f"=({col}{rT}*100-{col}{rP}*100)/100", PPF.replace('"0"', '"0 п.п."'), align="center")
-    else: put(db, f"{col}{rC}", f"=IFERROR({col}{rT}/{col}{rP}-1,0)", '+0.0%;-0.0%;"0%"', align="center")
+    put(db, f"{col}{rP}", pv(fp), kfmt[j], align="center", color="666666")
+    if kfmt[j] == PCT: put(db, f"{col}{rC}", pv(f"=({col}{rT}*100-{col}{rP}*100)/100"), PPF.replace('"0"', '"0 п.п."'), align="center")
+    else: put(db, f"{col}{rC}", pv(f"=IFERROR({col}{rT}/{col}{rP}-1,0)"), '+0.0%;-0.0%;"0%"', align="center")
 db[f"D{rC}"].number_format = '+0.0%;-0.0%;"0"'  # п.п. як частка (0,01 = 1 п.п.)
 for col in "DHI": db[f"{col}{rC}"].number_format = '[=0]"0";+0.0%;-0.0%'
 g, mm = T("chg"); gp, mp = T("chgpp")
@@ -895,7 +924,7 @@ stat = {
     "E": st_hi(f"E{rC}", g, mm), "F": st_hi(f"F{rC}", g, mm), "G": st_hi(f"G{rC}", g, mm),
     "H": st_hi(f"H{rT}", *T("util")), "I": st_lo(f"I{rT}", *T("noshow")), "J": '""'}
 for col, f in stat.items():
-    put(db, f"{col}{rS}", "=" + f, bold=True, align="center")
+    put(db, f"{col}{rS}", pv("=" + f, '""') if col in "BEFG" else "=" + f, bold=True, align="center")
 cf_text(db, f"B{rT}:I{rT}", f"B${rS}")
 cf_text(db, f"B{rS}:I{rS}", f"B${rS}")
 for col in "BCEFG": cf_num(db, f"{col}{rC}", f"{col}{rC}", g, mm)
@@ -945,18 +974,18 @@ for i, (lbl, fn, gname, kind) in enumerate(lines):
     fl_ = TOT if kind in ("gm", "np") else None
     put(db, f"A{rr}", lbl, bold=bold, fl=fl_)
     for col, m in (("B", M), ("C", Pm)):
-        if kind in ("rev", "c", "u"): f = f"={fn(m)}"
+        if kind in ("rev", "c", "u"): f = f"={fn(m)}" if col == "B" else pv(f"={fn(m)}")
         elif kind == "gm": f = f"={col}{r0}-{col}{r0+1}-{col}{r0+2}-{col}{r0+3}"
         elif kind == "tc": f = "=" + "+".join(f"{col}{x}" for x in cost_rows)
         elif kind == "np": f = f"={col}{r0}-{col}{rr-1}"
         else: f = f"=IFERROR({col}{rr-1}/{col}{r0},0)"
         put(db, f"{col}{rr}", f, PCT if kind == "pct" else ZL, bold=bold, fl=fl_)
     if kind == "pct":
-        put(db, f"D{rr}", f"=B{rr}-C{rr}", '+0.0%;-0.0%;"0"', fl=fl_); put(db, f"E{rr}", None)
+        put(db, f"D{rr}", pv(f"=B{rr}-C{rr}"), '+0.0%;-0.0%;"0"', fl=fl_); put(db, f"E{rr}", None)
         put(db, f"F{rr}", f'="ціль "&ROUND({T("margin")[0]}*100,0)&"%"', align="center")
         put(db, f"G{rr}", "=" + st_hi(f"B{rr}", *T("margin")), bold=True, align="center")
     else:
-        put(db, f"D{rr}", f"=B{rr}-C{rr}", ZL, fl=fl_)
+        put(db, f"D{rr}", pv(f"=B{rr}-C{rr}"), ZL, fl=fl_)
         put(db, f"E{rr}", f"=IFERROR(B{rr}/$B${r0},0)", PCT, fl=fl_)
         if gname:
             gi = f'MATCH("{gname}",{GRP_N},0)'
@@ -969,7 +998,7 @@ for i, (lbl, fn, gname, kind) in enumerate(lines):
             put(db, f"F{rr}", None, fl=fl_); put(db, f"G{rr}", f'=IF(B{rr}<0,"погано",G{rr+1})', bold=True, align="center")
         elif kind in ("rev", "gm"):
             put(db, f"F{rr}", "до мин. міс.", align="center", fl=fl_)
-            put(db, f"G{rr}", "=" + st_hi(f"IFERROR(B{rr}/C{rr}-1,0)", g, mm), bold=True, align="center")
+            put(db, f"G{rr}", pv("=" + st_hi(f"IFERROR(B{rr}/C{rr}-1,0)", g, mm), '""'), bold=True, align="center")
         else:
             put(db, f"F{rr}", None, fl=fl_); put(db, f"G{rr}", None, fl=fl_)
 PL_END = r0 + len(lines) - 1
@@ -1096,7 +1125,7 @@ GA_END = GA0 + len(ga_rows)
 CH0 = GA_END + 3
 section(db, CH0 - 1, "7. КРІСЛА ПРОСТОЮЮТЬ? ПАЦІЄНТИ ПОВЕРТАЮТЬСЯ?")
 header(db, CH0, ["Показник", "Цей місяць", "Минулий місяць"], 1, SUB)
-ch = [("Доступно годин крісел (крісла × години × дні)", lambda m: cap(m), H1),
+ch = [("Доступно годин крісел", lambda m: cap(m), H1),
       ("Зайнято годин (виконані візити)", lambda m: hrs(m), H1),
       ("Завантаження крісел, %", lambda m: f"IFERROR({hrs(m)}/{cap(m)},0)", PCT),
       ("Вільних годин крісел", lambda m: f"{cap(m)}-{hrs(m)}", H1),
@@ -1112,7 +1141,7 @@ for i, (lbl, fn, fmt) in enumerate(ch):
     pot = lbl.startswith("ПОТЕНЦІАЛ")
     put(db, f"A{rr}", lbl, bold=pot, fl=TOT if pot else None).alignment = Alignment(wrap_text=True, vertical="center")
     put(db, f"B{rr}", f"={fn(M)}", fmt, align="center", bold=pot, fl=TOT if pot else None)
-    put(db, f"C{rr}", f"={fn(Pm)}", fmt, align="center")
+    put(db, f"C{rr}", pv(f"={fn(Pm)}"), fmt, align="center")
     db.row_dimensions[rr].height = 26
 cf_num(db, f"B{CH0+3}:C{CH0+3}", f"B{CH0+3}", *T("util"))
 cf_num(db, f"B{CH0+5}:C{CH0+5}", f"B{CH0+5}", *T("noshow"), higher=False)
@@ -1415,7 +1444,55 @@ cf_rules(db, f"A{r2}:C{r2}", None, f"D{S15+11}<0", None)
 db[f"A{S15+13}"] = ("Технік виставляє фактуру після здачі роботи, тож різниця за місяць — це зазвичай роботи в процесі (оранжеве). "
                     "Оцінка — за наростаючим підсумком: червоне означає, що фактур бракує вже давно. Постачальники — «Довідники», колонки Z–AB.")
 db[f"A{S15+12}"].font = font(italic=True, size=8, color="666666")
-db.print_area = f"A1:M{S15+14}"
+# 16. BOOKSY
+S16 = S15 + 16
+section(db, S16 - 1, "16. BOOKSY – PODSUMOWANIE MIESIĄCA")
+header(db, S16, ["Wskaźnik", "Ten miesiąc", "Poprzedni miesiąc", "Zmiana"], 1, SUB)
+def bkv(m, w): return f'SUMIFS({BKC},{BKA},{m},{BKB},"{w}")'
+bk_rows = [
+    ("Wizyty zakończone", "Wizyty zakończone", NUM), ("Wizyty anulowane", "Wizyty anulowane", NUM),
+    ("Nieobecności", "Nieobecności", NUM), ("Wizyty niezakończone", "Wizyty niezakończone", NUM),
+    ("Wartość zakończonych wizyt, zł", "Wartość zakończonych wizyt, zł", ZL),
+    ("Nowi klienci", "Nowi klienci", NUM), ("Powracający klienci", "Powracający klienci", NUM),
+    ("Wizyty klientów z Boost", "Wizyty z Boost", NUM), ("Prowizja Booksy za Boost (brutto), zł", "Prowizja Boost brutto, zł", ZL),
+]
+for i, (lbl, key_, fmt_) in enumerate(bk_rows):
+    r_ = S16 + 1 + i
+    put(db, f"A{r_}", lbl)
+    put(db, f"B{r_}", "=" + bkv(M, key_), fmt_); put(db, f"C{r_}", "=" + bkv(Pm, key_), fmt_)
+    put(db, f"D{r_}", f'=IF(C{r_}=0,"",B{r_}-C{r_})', fmt_, align="center")
+r_ = S16 + 1 + len(bk_rows)
+put(db, f"A{r_}", "Odsetek anulowanych i nieobecności", bold=True)
+for col_, mm_ in (("B", M), ("C", Pm)):
+    z_, a_, n_ = bkv(mm_, "Wizyty zakończone"), bkv(mm_, "Wizyty anulowane"), bkv(mm_, "Nieobecności")
+    put(db, f"{col_}{r_}", f"=IFERROR(({a_}+{n_})/({z_}+{a_}+{n_}),0)", PCT, align="center")
+put(db, f"D{r_}", f'=IF(C{r_}=0,"",B{r_}-C{r_})', PCT, align="center")
+cf_rules(db, f"B{r_}", f"B{r_}<=0.1", f"B{r_}<=0.2", f"B{r_}>0.2")
+r_ += 1
+put(db, f"A{r_}", "Średnia wartość wizyty z Booksy, zł", bold=True)
+for col_, mm_ in (("B", M), ("C", Pm)):
+    put(db, f"{col_}{r_}", f'=IFERROR({bkv(mm_, "Wartość zakończonych wizyt, zł")}/{bkv(mm_, "Wizyty zakończone")},0)', ZL)
+put(db, f"D{r_}", f'=IF(C{r_}=0,"",B{r_}-C{r_})', ZL, align="center")
+r_ += 1
+put(db, f"A{r_}", "Udział Booksy w przychodzie kliniki", bold=True)
+put(db, f"B{r_}", f'=IFERROR({bkv(M, "Wartość zakończonych wizyt, zł")}/{rev(M)},0)', PCT, align="center")
+put(db, f"C{r_}", f'=IFERROR({bkv(Pm, "Wartość zakończonych wizyt, zł")}/{rev(Pm)},0)', PCT, align="center")
+put(db, f"D{r_}", f'=IF(C{r_}=0,"",B{r_}-C{r_})', PCT, align="center")
+# najczęstsze usługi i pracownicy (wiersze «Usługa: …» / «Pracownik: …», zapisane od najmniejszej liczby)
+r_ += 2
+S16B = r_
+header(db, S16B, ["Usługi z Booksy (TOP 5)", "Wizyty", "", "Pracownicy Booksy", "Wizyty"], 1, SUB)
+for k in range(1, 6):
+    rr = S16B + k
+    for col_l, col_v, pref in (("A", "B", "Usługa: "), ("D", "E", "Pracownik: ")):
+        cond = f'({BKA}={M})*(LEFT({BKB},{len(pref)})="{pref}")'
+        row_k = f'SUMPRODUCT(LARGE({cond}*{BK_ROWS},{k}))'
+        put(db, f"{col_l}{rr}", f'=IFERROR(IF({row_k}=0,"",MID(INDEX({BK}$B:$B,{row_k}),{len(pref)+1},200)),"")')
+        put(db, f"{col_v}{rr}", f'=IFERROR(IF({row_k}=0,"",INDEX({BK}$C:$C,{row_k})),"")', NUM, align="center")
+db[f"A{S16B+6}"] = ("Dane z raportu Booksy «business-performance-report» (Raport wizyt, Podsumowanie klientów, Boost). "
+                    "Wartość wizyt wg cennika Booksy — pacjent płaci w klinice, więc przychód liczy się z Felgdent.")
+db[f"A{S16B+6}"].font = font(italic=True, size=8, color="666666")
+db.print_area = f"A1:M{S16B+7}"
 db.page_setup.orientation = "portrait"; db.page_setup.paperSize = 9
 db.page_setup.fitToWidth = 1; db.page_setup.fitToHeight = 0
 db.sheet_properties.pageSetUpPr.fitToPage = True
@@ -1643,7 +1720,7 @@ protect(wb["Інструкція"]); protect(wb["Instrukcja"]); protect(wb["Usł
 
 # порядок аркушів
 order = ["Raport", "Należności", "Koszty bez faktury", "Usługi", "Rok", "Instrukcja", "Інструкція", "Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads",
-         "Пацієнти", "Felgdent статуси", "Записи Felgdent", "Wpłaty Felgdent", "Послуги", "Довідники", "Правила банку", "Імпорт-налаштування", "Налаштування", "Журнал імпорту"]
+         "Booksy", "Пацієнти", "Felgdent статуси", "Записи Felgdent", "Wpłaty Felgdent", "Послуги", "Довідники", "Правила банку", "Імпорт-налаштування", "Налаштування", "Журнал імпорту"]
 wb._sheets = [wb[n] for n in order]
 for ws in wb.worksheets:
     for row in ws.iter_rows():
@@ -1652,7 +1729,7 @@ for ws in wb.worksheets:
                 c.font = Font(name=F, size=c.font.size or 10, bold=c.font.bold, italic=c.font.italic, color=c.font.color)
 for name, color in (("Raport", "1F4E5A"), ("Rok", "1F4E5A"), ("Інструкція", "999999")):
     wb[name].sheet_properties.tabColor = color
-for name in ("Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads", "Пацієнти", "Felgdent статуси", "Записи Felgdent"):
+for name in ("Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads", "Booksy", "Пацієнти", "Felgdent статуси", "Записи Felgdent"):
     wb[name].sheet_properties.tabColor = "F2C744"
 wb.active = 1
 wb.save(OUT)

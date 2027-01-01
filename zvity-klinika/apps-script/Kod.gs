@@ -268,7 +268,7 @@ function zapisz_(type, recs, cfg) {
     var rng = shD.getRange('A4:D20'), vals = rng.getValues(), list = vals.map(function (r) { return r[0]; });
     recs.forEach(function (r) {
       var nm = znajdzLekarza_(r.doctor, list), i = nm ? list.indexOf(nm) : list.indexOf('');
-      if (i < 0) { warnings.push('Немає місця в «Довідниках» для ' + r.doctor); return; }
+      if (i < 0) { warnings.push('Brak miejsca w «Słownikach» dla ' + r.doctor); return; }
       if (!nm) { vals[i][0] = r.doctor; list[i] = r.doctor; added++; } else updated++;
       vals[i][3] = r.hours;
     });
@@ -387,15 +387,15 @@ function zapiszWizyty_(recs) {
   if (newServ.length) {
     shS.getRange(servNext + 2, 1, newServ.length, 4).setValues(newServ);
     var bez = newServ.filter(function (x) { return !x[1]; }).length;
-    warnings.push('Нових послуг на аркуші «Послуги»: ' + newServ.length + (bez ? ' (без напряму — червоні: ' + bez + ')' : ' — напрям підставлено автоматично, перевірте'));
+    warnings.push('Nowe usługi w arkuszu «Słownik usług»: ' + newServ.length + (bez ? ' (bez specjalizacji — czerwone: ' + bez + ')' : ' — specjalizacja wpisana automatycznie, proszę sprawdzić'));
   }
   if (newDocs.length) {
     var free = docs.map(function (d, i) { return d ? -1 : i; }).filter(function (i) { return i >= 0; });
     newDocs.slice(0, free.length).forEach(function (d, k) { shD.getRange(4 + free[k], 1).setValue(d); });
-    warnings.push('Нові лікарі додано в «Довідники» — впишіть їхній %: ' + newDocs.join(', '));
+    warnings.push('Nowi lekarze dopisani do «Słowników» — proszę wpisać ich %: ' + newDocs.join(', '));
   }
-  if (noDoctor) warnings.push('Візитів без лікаря: ' + noDoctor + ' (в оплатах Felgdent лікар не вказаний — див. аркуш «Візити», колонка «Лікар»).');
-  if (usedFirstSeen) warnings.push('«Новий пацієнт» визначено за першим візитом у таблиці. Для точності завантажте список пацієнтів з Felgdent (з датою реєстрації).');
+  if (noDoctor) warnings.push('Wizyty bez lekarza: ' + noDoctor + ' (w płatnościach Felgdent brak lekarza — arkusz «Wizyty», kolumna «Lekarz»).');
+  if (usedFirstSeen) warnings.push('«Nowy pacjent» ustalony wg pierwszej wizyty w tabeli. Dla dokładności proszę dodać Raport pozyskania pacjenta z Felgdent.');
   return { added: added, updated: updated, warnings: warnings };
 }
 

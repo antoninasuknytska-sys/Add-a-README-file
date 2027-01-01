@@ -14,6 +14,8 @@ from openpyxl import load_workbook
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'silnik'))
 import bank_pdf  # noqa: E402
+import booksy  # noqa: E402
+import polonizacja  # noqa: E402
 import unicodedata as _ud
 
 AKCESORIA = ['zel do wybiel', 'szczotecz', 'pasta', 'nic dent', 'nici dent', 'irygator', 'plyn do plukania', 'plukanka', 'sprzedaz',
@@ -83,7 +85,7 @@ REPORT_SHEETS = ('Raport', 'Rok', 'Instrukcja', 'Інструкція', 'Należn
 # kolumny wprowadzania (czyszczone z danych demo w nowym szablonie)
 INPUTS = {"Візити": "ACDEFGHIJKLMNRST", "Банк": "ACDEFGJKL", "Фактури": "ABCDEFGHKNO", "Витрати": "ACEFGHI", "Персонал": "ACDEF",
           "Онлайн-записи": "ACDEFGH", "Google Ads": "ACDEFGH", "Пацієнти": "ABCD", "Wpłaty Felgdent": "ACDEFGH",
-          "Felgdent статуси": "ABCDE", "Записи Felgdent": "ACDEFGH", "Журнал імпорту": "ABCDEFG"}
+          "Felgdent статуси": "ABCDE", "Записи Felgdent": "ACDEFGH", "Журнал імпорту": "ABCDEFG", "Booksy": "ABCEFGHIJKLM"}
 MAXROW = 6001
 
 
@@ -132,7 +134,10 @@ def prepare_workbook(previous, month, path_out, settings=None):
             for col in range(1, 5):
                 dv.cell(row=r, column=col).value = None
     if settings:
-        copy_settings(load_workbook(settings), wb)
+        sw = load_workbook(settings)
+        if polonizacja.jest_polski(sw):
+            polonizacja.ukrainizuj(sw)
+        copy_settings(sw, wb)
     wb['Налаштування']['B3'] = datetime.date(month.year, month.month, 1)
     wb.save(path_out)
 
@@ -174,7 +179,7 @@ def copy_settings(old, wb):
     _merge_rows(o, n, ['Q', 'R'], 4, 63, key=lambda v: _norm(v[0]))
     _merge_rows(old['Правила банку'], wb['Правила банку'], ['A', 'B', 'C'], 4, 303, key=lambda v: (_norm(v[0]), _norm(v[1]), _norm(v[2])))
     o, n = old['Налаштування'], wb['Налаштування']
-    for rng in ('B3:B7', 'B10:B10', 'B13:C24'):
+    for rng in ('B3:B7', 'B10:B10', 'B13:C24', 'G4:H27'):
         _copy_range(o, n, rng)
     _copy_range(old['Послуги'], wb['Послуги'], 'A2:D500')
     ps = wb['Послуги']   # starsze raporty bez kolumny «Rodzaj»: uzupełnij automatycznie
@@ -235,8 +240,9 @@ def export_json(path_xlsx):
     return out
 
 
-def read_inputs(paths):
+def read_inputs(paths, booksy_dane=None):
     files, notes = [], []
+    booksy_dane = [] if booksy_dane is None else booksy_dane
     for p in paths:
         name = os.path.basename(p)
         low = name.lower()
@@ -247,6 +253,11 @@ def read_inputs(paths):
                 notes.append(f'{name}: wyciąg PDF, {len(tx)} operacji, saldo {opening} → {closing}')
             elif low.endswith(('.xlsx', '.xlsm')):
                 w = load_workbook(p, data_only=True)
+                if booksy.jest_booksy(w):
+                    mies, wsk, wiz = booksy.parsuj(w)
+                    booksy_dane.append((mies, wsk, wiz))
+                    notes.append(f'{name}: Booksy (raport zbiorczy) {mies:%m.%Y}, {len(wiz)} pozycji wizyt')
+                    continue
                 files.append({'file': name, 'sheets': [{'name': ws.title, 'rows': [[conv(v) for v in r] for r in ws.iter_rows(values_only=True)]} for ws in w.worksheets]})
             elif low.endswith(('.csv', '.txt')):
                 raw = open(p, 'rb').read()
@@ -302,12 +313,22 @@ def recalc(path_xlsx):
     return True
 
 
+def wersja_polska(path_xlsx, out_xlsx):
+    """Kopia dla użytkownika: wszystkie arkusze i napisy po polsku (silnik pracuje na wersji wewnętrznej)."""
+    wb = load_workbook(path_xlsx)
+    zostalo = polonizacja.polonizuj(wb)
+    wb.calculation.fullCalcOnLoad = True
+    wb.active = wb.sheetnames.index('Raport')
+    wb.save(out_xlsx)
+    return zostalo
+
+
 def render_pdf(path_xlsx, out_pdf):
     tmp = tempfile.mkdtemp()
     copy = os.path.join(tmp, os.path.basename(out_pdf).replace('.pdf', '.xlsx'))
     wb = load_workbook(path_xlsx)
     for ws in wb.worksheets:
-        if ws.title not in ('Raport', 'Zmiany', 'Należności', 'Koszty bez faktury') or (ws.title == 'Zmiany' and ws.max_row < 2):
+        if ws.title not in ('Raport', 'Zmiany', 'Należności', 'Koszty bez faktury') or (ws.title == 'Zmiany' and (ws.max_row < 3 or ws['A3'].value == 'Brak zmian.')):
             ws.sheet_state = 'hidden'
             ws.print_area = None
     wb.active = wb.sheetnames.index('Raport')
@@ -322,7 +343,8 @@ def zbuduj(month, paths, previous, xlsx_out, settings=None):
     work = tempfile.mkdtemp()
     try:
         prepare_workbook(previous, month, xlsx_out, settings)
-        files, notes = read_inputs(paths)
+        booksy_dane = []
+        files, notes = read_inputs(paths, booksy_dane)
         json.dump(export_json(xlsx_out), open(os.path.join(work, 'wb.json'), 'w', encoding='utf-8'), ensure_ascii=False)
         json.dump(files, open(os.path.join(work, 'files.json'), 'w', encoding='utf-8'), ensure_ascii=False)
         flags = 0x08000000 if os.name == 'nt' else 0
@@ -333,6 +355,11 @@ def zbuduj(month, paths, previous, xlsx_out, settings=None):
             raise RuntimeError('Import nie powiódł się:\n' + res.stderr[-2000:])
         out = json.load(open(os.path.join(work, 'out.json'), encoding='utf-8'))
         write_back(xlsx_out, out['sheets'])
+        if booksy_dane:
+            wbk = load_workbook(xlsx_out)
+            for mies, wsk, wiz in booksy_dane:
+                booksy.zapisz(wbk['Booksy'], mies, wsk, wiz)
+            wbk.save(xlsx_out)
         n = apply_korekty(xlsx_out, settings)
         log = notes + out['log'] + ([f'Korekty faktur z ustawień: {n}'] if n else [])
         recalc(xlsx_out)
@@ -353,12 +380,15 @@ def main():
     paths = []
     for p in a.pliki:
         paths += sorted(glob.glob(os.path.join(p, '*'))) if os.path.isdir(p) else [p]
-    base = os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.xlsx')
+    base = os.path.join(a.wyjscie, '.wewnetrzne', f'Raport_kliniki_{a.miesiac}.xlsx')   # wersja robocza (do --poprzedni)
     log = zbuduj(month, paths, a.poprzedni, base, a.ustawienia)
+    pl = os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.xlsx')
+    for t in wersja_polska(base, pl):
+        log.append(f'⚠ tekst bez tłumaczenia: {t}')
     open(os.path.join(a.wyjscie, f'Log_importu_{a.miesiac}.txt'), 'w', encoding='utf-8').write('\n'.join(log))
     print('\n'.join(log))
-    render_pdf(base, os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.pdf'))
-    print('Gotowe:', base)
+    render_pdf(pl, os.path.join(a.wyjscie, f'Raport_kliniki_{a.miesiac}.pdf'))
+    print('Gotowe:', pl)
 
 
 if __name__ == '__main__':
