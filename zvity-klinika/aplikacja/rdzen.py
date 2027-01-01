@@ -198,15 +198,16 @@ def dodaj_korekty(wb):
         return
     ws = wb.create_sheet('Korekty faktur', 0)
     for col, (h, w) in enumerate((('Numer faktury', 24), ('Firma (opcjonalnie)', 22), ('Miesiąc kosztu (np. 01.09.2026)', 22),
-                                  ('Kategoria (opcjonalnie)', 40), ('Uwagi', 40)), start=1):
+                                  ('Kategoria (opcjonalnie)', 40), ('Uwagi', 40), ('Data płatności (opcjonalnie)', 20)), start=1):
         c = ws.cell(row=1, column=col, value=h)
         c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='1F4E5A')
         ws.column_dimensions[c.column_letter].width = w
-    ws['G1'] = ('Tu wpisuje się wyjątki: np. faktura lekarza za inny miesiąc (kolumna C) albo inna kategoria (kolumna D). '
+    ws['H1'] = ('Tu wpisuje się wyjątki: np. faktura lekarza za inny miesiąc (kolumna C) albo inna kategoria (kolumna D). '
                 'Lekarze i %: arkusz «Довідники». Słowa → kategorie firm: arkusz «Правила банку».')
-    ws['G1'].alignment = Alignment(wrap_text=True); ws.column_dimensions['G'].width = 70
+    ws['H1'].alignment = Alignment(wrap_text=True); ws.column_dimensions['H'].width = 70
     for r in range(2, 200):
         ws.cell(row=r, column=3).number_format = 'dd.mm.yyyy'
+        ws.cell(row=r, column=6).number_format = 'dd.mm.yyyy'
 
 
 # ------------------------------------------------------------------ porównanie wersji

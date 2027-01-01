@@ -207,7 +207,7 @@ for i in range(16):
 groups = [("Лабораторія (технік)", 0.08, 0.12), ("Спецпрепарати / імпланти", None, None), ("Лікарі і гігієністки", 0.25, 0.35),
           ("Персонал погодинно", 0.08, 0.12), ("Матеріали", 0.05, 0.08), ("Приміщення", 0.05, 0.10), ("Обладнання", 0.03, 0.06),
           ("Маркетинг", 0.03, 0.07), ("Адміністрування", 0.02, 0.05), ("Фінансові витрати", 0.0, 0.02),
-          ("Податки і ZUS", 0.05, 0.12), ("Власник (виплата собі)", None, None)]
+          ("Податки і ZUS", 0.05, 0.12), ("Власник (виплата собі)", None, None), (None, None, None), (None, None, None)]
 header(dv, 3, ["Група витрат (P&L)", "Норма min, % виручки", "Норма max, % виручки"], 13)
 for i, gr in enumerate(groups):
     for j, v in enumerate(gr):
@@ -260,7 +260,10 @@ widths(dv, {"A": 22, "B": 13, "C": 18, "D": 26, "E": 3, "F": 16, "G": 3, "H": 22
             "M": 26, "N": 12, "O": 12, "P": 3, "Q": 42, "R": 26, "S": 3, "T": 14, "U": 3, "V": 8, "W": 3, "X": 18})
 DOC_N, DOC_P = f"{D}$A$4:$A$20", f"{D}$C$4:$C$20"
 CAT_N, CAT_G = f"{D}$Q$4:$Q$63", f"{D}$R$4:$R$63"
-GRP_N = f"{D}$M$4:$M$15"
+GRP_N = f"{D}$M$4:$M$17"
+# pozycja grupy w słowniku (M4…M17) — raport bierze NAZWĘ z komórki, więc grupy można zmieniać i dodawać (M16, M17)
+GROUP_ROW = {g[0]: 4 + i for i, g in enumerate(groups) if g[0]}
+def GM(row): return f"{D}$M${row}"
 CAT_GROUP = dict(cats)
 
 # =============== Правила банку ===============
@@ -864,7 +867,8 @@ def grp(m, g):
 def cat_cost(m, c): return f'(SUMIFS({EF},{EB},{m},{EC},{c})+SUMIFS({FE},{FL},{m},{FG},{c}))'
 def bank_cat(m, c): return f'SUMIFS({BC},{BB},{m},{BH},{c})'
 def unalloc(m): return f'(SUMIFS({EF},{EB},{m},{ED},"⚠ немає в довіднику")+SUMIFS({FE},{FL},{m},{FM},"⚠ без категорії"))'
-def opex_all(m): return "(" + "+".join(grp(m, f'"{g}"') for g in P8) + f"+{unalloc(m)})"
+def grp_slot(m, row): return f'IF({GM(row)}="",0,{grp(m, GM(row))})'
+def opex_all(m): return "(" + "+".join(grp(m, f'"{g}"') for g in P8) + "+" + grp_slot(m, 16) + "+" + grp_slot(m, 17) + f"+{unalloc(m)})"
 def lab_total(m): return f"{lab(m)}+{grp(m, chr(34)+'Лабораторія (технік)'+chr(34))}"
 def prep_total(m): return f"{prep(m)}+{grp(m, chr(34)+'Спецпрепарати / імпланти'+chr(34))}"
 def staff_total(m): return f"{staff_cost(m)}+{grp(m, chr(34)+'Персонал погодинно'+chr(34))}"
@@ -901,7 +905,7 @@ K0 = 5            # 1. KPI
 C0 = K0 + 7       # 2. перевірки
 CHECKS = 8
 PL0 = C0 + CHECKS + 4   # заголовок P&L
-NP = PL0 + 17     # рядок чистого прибутку
+NP = PL0 + 19     # рядок чистого прибутку
 
 # czy za poprzedni miesiąc są dane (wizyty z Felgdent)? bez nich kolumny «poprzedni miesiąc» pokazują «-»
 PV = "$P$2"
@@ -966,13 +970,15 @@ cf_zero_good(db, f"A{C0+2}:B{C0+1+CHECKS}", f"$B{C0+2}")
 section(db, PL0 - 1, "3. ДЕ ГРОШІ: ПРИБУТКИ ТА ЗБИТКИ (P&L)")
 header(db, PL0, ["Стаття", "Цей місяць", "Минулий місяць", "Зміна, zł", "% від виручки", "Норма, %", "Оцінка"], 1, SUB)
 lines = [("Виручка (виконані послуги)", lambda m: rev(m), None, "rev"),
-         ("− Лабораторія (технік)", lambda m: lab_total(m), "Лабораторія (технік)", "c"),
-         ("− Спецпрепарати / імпланти", lambda m: prep_total(m), None, "c"),
+         (f'="− "&{GM(4)}', lambda m: lab_total(m), "Лабораторія (технік)", "c"),
+         (f'="− "&{GM(5)}', lambda m: prep_total(m), None, "c"),
          ("− Виплати лікарям і гігієністкам", lambda m: payout_total(m), "Лікарі і гігієністки", "c"),
          ("МАРЖА ПІСЛЯ ПРЯМИХ ВИТРАТ", None, None, "gm"),
          ("− Персонал погодинно (асистентки, рецепція)", lambda m: staff_total(m), "Персонал погодинно", "c")]
 for gname in ["Матеріали", "Приміщення", "Обладнання", "Маркетинг", "Адміністрування", "Фінансові витрати", "Податки і ZUS", "Власник (виплата собі)"]:
-    lines.append((f"− {gname}", (lambda gg: (lambda m: grp(m, f'"{gg}"')))(gname), None if gname.startswith("Власник") else gname, "c"))
+    lines.append((f'="− "&{GM(GROUP_ROW[gname])}', (lambda gg: (lambda m: grp(m, f'"{gg}"')))(gname), None if gname.startswith("Власник") else gname, "c"))
+for row_ in (16, 17):   # grupy dopisane przez użytkownika
+    lines.append((f'=IF({GM(row_)}="","","− "&{GM(row_)})', (lambda rr: (lambda m: grp_slot(m, rr)))(row_), ("slot", row_), "c"))
 lines += [("− Не розподілено (⚠ без категорії)", lambda m: unalloc(m), None, "u"), ("Усього витрат", None, None, "tc"),
           ("ЧИСТИЙ ПРИБУТОК", None, None, "np"), ("Рентабельність", None, None, "pct")]
 r0 = PL0 + 1
@@ -998,10 +1004,10 @@ for i, (lbl, fn, gname, kind) in enumerate(lines):
         put(db, f"D{rr}", pv(f"=B{rr}-C{rr}"), ZL, fl=fl_)
         put(db, f"E{rr}", f"=IFERROR(B{rr}/$B${r0},0)", PCT, fl=fl_)
         if gname:
-            gi = f'MATCH("{gname}",{GRP_N},0)'
-            mn, mx = f"INDEX({D}$N$4:$N$15,{gi})", f"INDEX({D}$O$4:$O$15,{gi})"
-            put(db, f"F{rr}", f'=IFERROR(ROUND({mn}*100,0)&"–"&ROUND({mx}*100,0)&"%","")', align="center")
-            put(db, f"G{rr}", f'=IFERROR(IF($B${r0}=0,"",IF(E{rr}<={mx}*{cg},"добре",IF(E{rr}<={mx}*{cm},"середньо","погано"))),"")', bold=True, align="center")
+            grow = gname[1] if isinstance(gname, tuple) else GROUP_ROW[gname]
+            mn, mx = f"{D}$N${grow}", f"{D}$O${grow}"
+            put(db, f"F{rr}", f'=IF({mx}="","",ROUND({mn}*100,0)&"–"&ROUND({mx}*100,0)&"%")', align="center")
+            put(db, f"G{rr}", f'=IFERROR(IF(OR($B${r0}=0,{mx}=""),"",IF(E{rr}<={mx}*{cg},"добре",IF(E{rr}<={mx}*{cm},"середньо","погано"))),"")', bold=True, align="center")
         elif kind == "u":
             put(db, f"F{rr}", "0 zł", align="center"); put(db, f"G{rr}", f'=IF(B{rr}>0,"погано","добре")', bold=True, align="center")
         elif kind == "np":
@@ -1667,6 +1673,16 @@ def clone_pl(src, title):
     dst.page_margins.left = dst.page_margins.right = 0.4
     dst.sheet_properties.tabColor = "C0392B"
     return dst
+def _grupy_z_komorek(ws):
+    pat = re.compile('"(' + '|'.join(re.escape(g) for g in GROUP_ROW) + ')"')
+    for row in ws.iter_rows():
+        for c in row:
+            if isinstance(c.value, str) and c.value.startswith("="):
+                c.value = pat.sub(lambda m_: GM(GROUP_ROW[m_.group(1)]), c.value)
+    for cf in ws.conditional_formatting:
+        for rule in cf.rules:
+            rule.formula = [pat.sub(lambda m_: GM(GROUP_ROW[m_.group(1)]), f) for f in rule.formula]
+_grupy_z_komorek(db); _grupy_z_komorek(yr)
 rpl = clone_pl(db, "Raport")
 for title, col, r1, n, anchor_, w in ((TPL.CHARTS["Прибуток клініки за годину крісла, zł"], 10, DR0, len(docs), f"A{LAST+4}", 18),
                                       (TPL.CHARTS["Маржа за годину крісла по напрямах, zł"], 10, DI0, len(dirs), f"F{LAST+4}", 17)):

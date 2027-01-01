@@ -174,9 +174,29 @@ def _merge_rows(src, dst, cols, first_row, last_row, key):
 def copy_settings(old, wb):
     """Ustawienia użytkownika z poprzedniego raportu → nowy szablon (odporne na zmiany szablonu)."""
     o, n = old['Довідники'], wb['Довідники']
-    for rng in ('A4:D20', 'F4:F15', 'H4:H13', 'J4:K19', 'M4:O15', 'Z4:AB13'):
+    for rng in ('A4:D20', 'F4:F15', 'H4:H13', 'J4:K19', 'M4:O17', 'Z4:AB13'):
         _copy_range(o, n, rng)
     _merge_rows(o, n, ['Q', 'R'], 4, 63, key=lambda v: _norm(v[0]))
+    for r in range(4, 64):   # kategorie użytkownika nadpisują grupę z szablonu
+        q = o[f'Q{r}'].value
+        if q in (None, ''):
+            continue
+        for t in range(4, 64):
+            if _norm(n[f'Q{t}'].value) == _norm(q):
+                if o[f'R{r}'].value not in (None, ''):
+                    n[f'R{t}'].value = o[f'R{r}'].value
+                break
+    # grupy użyte w kategoriach, których nie ma w tabeli grup → wolne miejsca M16, M17 (inaczej koszty by zniknęły z P&L)
+    znane = {_norm(n[f'M{r}'].value) for r in range(4, 18) if n[f'M{r}'].value}
+    for r in range(4, 64):
+        g = n[f'R{r}'].value
+        if not g or _norm(g) in znane or str(g).startswith(('Не рахувати', 'Надходження', 'Nie liczyć', 'Wpływy')):
+            continue
+        for slot in (16, 17):
+            if n[f'M{slot}'].value in (None, ''):
+                n[f'M{slot}'].value = g
+                znane.add(_norm(g))
+                break
     _merge_rows(old['Правила банку'], wb['Правила банку'], ['A', 'B', 'C'], 4, 303, key=lambda v: (_norm(v[0]), _norm(v[1]), _norm(v[2])))
     o, n = old['Налаштування'], wb['Налаштування']
     for rng in ('B3:B7', 'B10:B10', 'B13:C24', 'G4:H27'):
@@ -225,6 +245,8 @@ def apply_korekty(path_xlsx, settings):
                 f.cell(r, 15).value = k[2]
             if len(k) > 3 and k[3]:
                 f.cell(r, 7).value = k[3]
+            if len(k) > 5 and isinstance(k[5], (datetime.date, datetime.datetime)):
+                f.cell(r, 8).value = k[5]
             n += 1
     wb.save(path_xlsx)
     return n
