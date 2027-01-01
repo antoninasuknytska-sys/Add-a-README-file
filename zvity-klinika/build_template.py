@@ -773,6 +773,16 @@ for i in range(2, 1001):
 BKA, BKB, BKC = f"{BK}$A$2:$A$1000", f"{BK}$B$2:$B$1000", f"{BK}$C$2:$C$1000"
 BK_ROWS = f"ROW({BKA})"
 
+# --- ZnanyLekarz: statystyki rezerwacji (z pliku ustawień, arkusz «ZnanyLekarz») ---
+zl = wb.create_sheet("ZnanyLekarz")
+ZLS = "'ZnanyLekarz'!"
+header(zl, 1, ["Miesiąc", "Lekarz", "Umówione wizyty razem", "Umówione online przez pacjentów", "Umówione przez klinikę"], 1)
+widths(zl, {"A": 11, "B": 28, "C": 16, "D": 18, "E": 16}); zl.freeze_panes = "A2"; zl.row_dimensions[1].height = 32
+for i in range(2, 501):
+    zl.cell(row=i, column=1).number_format = MON
+    zl.cell(row=i, column=5).value = f'=IF(C{i}="","",C{i}-N(D{i}))'
+ZLA, ZLB, ZLC, ZLD = (f"{ZLS}${c}$2:${c}$500" for c in "ABCD")
+
 ga = wb.create_sheet("Google Ads")
 GA = "'Google Ads'!"
 header(ga, 1, ["Дата (або 1-ше число місяця)", "Місяць (авто)", "Кампанія", "Покази", "Кліки", "Вартість, zł", "Конверсії (дзвінки / заявки)", "Ключ імпорту"])
@@ -1492,7 +1502,32 @@ for k in range(1, 6):
 db[f"A{S16B+6}"] = ("Dane z raportu Booksy «business-performance-report» (Raport wizyt, Podsumowanie klientów, Boost). "
                     "Wartość wizyt wg cennika Booksy — pacjent płaci w klinice, więc przychód liczy się z Felgdent.")
 db[f"A{S16B+6}"].font = font(italic=True, size=8, color="666666")
-db.print_area = f"A1:M{S16B+7}"
+# 17. ZNANYLEKARZ
+S17 = S16B + 9
+section(db, S17 - 1, "17. ZNANYLEKARZ – REZERWACJE")
+header(db, S17, ["Wskaźnik", "Ten miesiąc", "Poprzedni miesiąc", "Zmiana"], 1, SUB)
+def zlv(m, rng): return f"SUMIFS({rng},{ZLA},{m})"
+zl_rows = [("Umówione wizyty razem (kalendarz ZnanyLekarz)", lambda m: zlv(m, ZLC), NUM),
+           ("Umówione online przez pacjentów", lambda m: zlv(m, ZLD), NUM),
+           ("Umówione przez klinikę", lambda m: f"{zlv(m, ZLC)}-{zlv(m, ZLD)}", NUM),
+           ("Udział rezerwacji online przez pacjentów", lambda m: f"IFERROR({zlv(m, ZLD)}/{zlv(m, ZLC)},0)", PCT)]
+for i, (lbl, fn, fmt_) in enumerate(zl_rows):
+    r_ = S17 + 1 + i
+    put(db, f"A{r_}", lbl, bold=i == 1)
+    put(db, f"B{r_}", f"={fn(M)}", fmt_); put(db, f"C{r_}", f"={fn(Pm)}", fmt_)
+    put(db, f"D{r_}", f'=IF(C{r_}=0,"",B{r_}-C{r_})', fmt_, align="center")
+S17B = S17 + 6
+header(db, S17B, ["Lekarz (ZnanyLekarz)", "Umówione razem", "Online przez pacjentów", "Przez klinikę"], 1, SUB)
+for k in range(1, 7):
+    rr = S17B + k
+    row_k = f'SUMPRODUCT(LARGE(({ZLA}={M})*ROW({ZLA}),{k}))'
+    put(db, f"A{rr}", f'=IFERROR(IF({row_k}=0,"",INDEX({ZLS}$B:$B,{row_k})),"")')
+    for col_, src in (("B", "C"), ("C", "D"), ("D", "E")):
+        put(db, f"{col_}{rr}", f'=IFERROR(IF({row_k}=0,"",INDEX({ZLS}${src}:${src},{row_k})),"")', NUM, align="center")
+db[f"A{S17B+7}"] = ("Liczby z panelu ZnanyLekarz (Statystyki → Rezerwacje), wpisane w pliku ustawień, arkusz «ZnanyLekarz». "
+                    "Tylko statystyka — pacjenci płacą w klinice, przychód liczy się z Felgdent. Nowi pacjenci ze ZnanyLekarz — sekcja 6.")
+db[f"A{S17B+7}"].font = font(italic=True, size=8, color="666666")
+db.print_area = f"A1:M{S17B+8}"
 db.page_setup.orientation = "portrait"; db.page_setup.paperSize = 9
 db.page_setup.fitToWidth = 1; db.page_setup.fitToHeight = 0
 db.sheet_properties.pageSetUpPr.fitToPage = True
@@ -1720,7 +1755,7 @@ protect(wb["Інструкція"]); protect(wb["Instrukcja"]); protect(wb["Usł
 
 # порядок аркушів
 order = ["Raport", "Należności", "Koszty bez faktury", "Usługi", "Rok", "Instrukcja", "Інструкція", "Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads",
-         "Booksy", "Пацієнти", "Felgdent статуси", "Записи Felgdent", "Wpłaty Felgdent", "Послуги", "Довідники", "Правила банку", "Імпорт-налаштування", "Налаштування", "Журнал імпорту"]
+         "Booksy", "ZnanyLekarz", "Пацієнти", "Felgdent статуси", "Записи Felgdent", "Wpłaty Felgdent", "Послуги", "Довідники", "Правила банку", "Імпорт-налаштування", "Налаштування", "Журнал імпорту"]
 wb._sheets = [wb[n] for n in order]
 for ws in wb.worksheets:
     for row in ws.iter_rows():
@@ -1729,7 +1764,7 @@ for ws in wb.worksheets:
                 c.font = Font(name=F, size=c.font.size or 10, bold=c.font.bold, italic=c.font.italic, color=c.font.color)
 for name, color in (("Raport", "1F4E5A"), ("Rok", "1F4E5A"), ("Інструкція", "999999")):
     wb[name].sheet_properties.tabColor = color
-for name in ("Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads", "Booksy", "Пацієнти", "Felgdent статуси", "Записи Felgdent"):
+for name in ("Візити", "Банк", "Фактури", "Витрати", "Персонал", "Онлайн-записи", "Google Ads", "Booksy", "ZnanyLekarz", "Пацієнти", "Felgdent статуси", "Записи Felgdent"):
     wb[name].sheet_properties.tabColor = "F2C744"
 wb.active = 1
 wb.save(OUT)

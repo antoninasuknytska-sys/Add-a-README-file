@@ -230,6 +230,30 @@ def apply_korekty(path_xlsx, settings):
     return n
 
 
+def apply_znanylekarz(path_xlsx, settings):
+    """Arkusz «ZnanyLekarz» w pliku ustawień (miesiąc, lekarz, umówione razem, online przez pacjentów) → arkusz raportu."""
+    if not settings:
+        return 0
+    sw = load_workbook(settings, data_only=True)
+    if 'ZnanyLekarz' not in sw.sheetnames:
+        return 0
+    rows = []
+    for r in sw['ZnanyLekarz'].iter_rows(min_row=2, values_only=True):
+        if r and isinstance(r[0], (datetime.date, datetime.datetime)) and r[1] and isinstance(r[2], (int, float)):
+            rows.append((datetime.date(r[0].year, r[0].month, 1), str(r[1]).strip(), r[2], r[3] if isinstance(r[3], (int, float)) else 0))
+    rows.sort(key=lambda x: (x[0], x[2]))   # w miesiącu od najmniejszej liczby (raport pokazuje od największej)
+    wb = load_workbook(path_xlsx)
+    ws = wb['ZnanyLekarz']
+    for i in range(2, 501):
+        for c in range(1, 5):
+            ws.cell(i, c).value = None
+    for i, x in enumerate(rows[:499], start=2):
+        for c, v in enumerate(x, start=1):
+            ws.cell(i, c).value = v
+    wb.save(path_xlsx)
+    return len(rows)
+
+
 def export_json(path_xlsx):
     wb = load_workbook(path_xlsx)
     out = {}
@@ -360,8 +384,10 @@ def zbuduj(month, paths, previous, xlsx_out, settings=None):
             for mies, wsk, wiz in booksy_dane:
                 booksy.zapisz(wbk['Booksy'], mies, wsk, wiz)
             wbk.save(xlsx_out)
+        n_zl = apply_znanylekarz(xlsx_out, settings)
         n = apply_korekty(xlsx_out, settings)
-        log = notes + out['log'] + ([f'Korekty faktur z ustawień: {n}'] if n else [])
+        log = notes + out['log'] + ([f'Korekty faktur z ustawień: {n}'] if n else []) + \
+            ([f'ZnanyLekarz (z ustawień): {n_zl} wierszy'] if n_zl else [])
         recalc(xlsx_out)
         return log
     finally:

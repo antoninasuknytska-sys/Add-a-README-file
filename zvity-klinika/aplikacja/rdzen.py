@@ -156,6 +156,7 @@ def utworz_ustawienia(path):
         if ws.title not in keep:
             wb.remove(ws)
     dodaj_korekty(wb)
+    dodaj_znanylekarz(wb)
     R.polonizacja.polonizuj(wb)
     wb.save(path)
     os.remove(tmp)
@@ -174,6 +175,22 @@ def spolszcz_ustawienia(path, kopia_dir):
         return True
     except (OSError, PermissionError):
         return False
+
+
+def dodaj_znanylekarz(wb):
+    if 'ZnanyLekarz' in wb.sheetnames:
+        return
+    ws = wb.create_sheet('ZnanyLekarz', 1)
+    for col, (h, w) in enumerate((('Miesiąc (np. 01.10.2026)', 22), ('Lekarz', 26), ('Umówione wizyty razem', 20),
+                                  ('Umówione online przez pacjentów', 26)), start=1):
+        c = ws.cell(row=1, column=col, value=h)
+        c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='1F4E5A')
+        ws.column_dimensions[c.column_letter].width = w
+    ws['F1'] = ('Przepisz co miesiąc z panelu ZnanyLekarz: Statystyki → Rezerwacje i reputacja, okres = cały miesiąc, '
+                'tabela pod wykresem (jeden wiersz na lekarza). Tylko statystyka — nie zmienia przychodu.')
+    ws['F1'].alignment = Alignment(wrap_text=True); ws.column_dimensions['F'].width = 60
+    for r in range(2, 300):
+        ws.cell(row=r, column=1).number_format = 'mm.yyyy'
 
 
 def dodaj_korekty(wb):
@@ -348,6 +365,14 @@ class Aplikacja:
         if not os.path.exists(ust):
             self.log('Tworzę plik ustawień: ' + USTAWIENIA + ' (proszę uzupełnić lekarzy i % w arkuszu «Довідники»)')
             utworz_ustawienia(ust)
+        try:   # nowe arkusze w starszym pliku ustawień
+            wbu = load_workbook(ust)
+            if 'ZnanyLekarz' not in wbu.sheetnames:
+                dodaj_znanylekarz(wbu)
+                wbu.save(ust)
+                self.log('Do pliku ustawień dodano arkusz «ZnanyLekarz» (statystyki rezerwacji).')
+        except OSError:
+            pass
         if spolszcz_ustawienia(ust, self.dane):
             self.log('Plik ustawień przetłumaczony na polski (stara wersja zapisana w danych aplikacji).')
         po_mies, rejestry, pominiete = przypisz_miesiace(self.folder)
